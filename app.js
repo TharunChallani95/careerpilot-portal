@@ -1,0 +1,141 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const base = 'https://kzvwiojrsxngzayguglt.supabase.co';
+const apikey = 'sb_publishable__Av0jxL4xsyya1oCLUfwvw_MlYH__ej';
+const stages = ['New','Saved','Applied','Interviewed','Rejected','Archived'];
+const redirect = location.origin + location.pathname;
+const code = new URLSearchParams(location.search).get('code');
+const failed = location.hash.includes('error') || location.search.includes('error');
+history.replaceState(null,'',location.pathname);
+let token, timer, jobs = [];
+function clearSession(message) {
+  clearTimeout(timer);
+  token = null;
+  jobs = [];
+  $('list').replaceChildren();
+  $('board').hidden = $('out').hidden = true;
+  $('login').hidden = false;
+  $('msg').textContent = message;
+}
+async function request(path, body) {
+  const headers = {apikey, 'Content-Type':'application/json'};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const response = await fetch(base + path, {
+    method:body ? 'POST':'GET', headers, body:JSON.stringify(body), cache:'no-store',redirect:'error'
+  });
+  if (response.status === 401 && token) clearSession('Session expired. Sign in again.');
+  if (!response.ok) throw Error('Request failed');
+  return response.status === 204 ? null : response.json();
+}
+const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  const button = e.submitter;
+  button.disabled = true;
+  try {
+    const verifier = encode(crypto.getRandomValues(new Uint8Array(48)));
+    const challenge = encode(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
+    localStorage.setItem('careerpilot.pkce',verifier);
+    await request('/auth/v1/otp?redirect_to='+encodeURIComponent(redirect),{
+      email:$('email').value.trim(),create_user:false,code_challenge:challenge,code_challenge_method:'s256'
+    });
+    $('msg').textContent = 'Open the newest link in this same browser and device.';
+  } catch { $('msg').textContent = 'Could not send a link. Check your registered email and try again later.'; }
+  finally { button.disabled = false; }
+};
+$('out').onclick = () => {
+  request('/auth/v1/logout?scope=local',{}).catch(()=>{});
+  clearSession('Signed out on this page.');
+};
+function options(select) {
+  for (const stage of stages) select.add(new Option(stage,stage));
+}
+options($('filter'));
+function card(job) {
+  const el = $('card').content.firstElementChild.cloneNode(true);
+  const find = selector => el.querySelector(selector);
+  find('small').textContent = job.companies.display_name;
+  find('h2').textContent = job.title;
+  const subtitle = () => find('p').textContent = [job.location,job.work_arrangement,job.stage,new Date(job.discovered_at).toLocaleDateString()].filter(Boolean).join(' · ');
+  subtitle();
+  find('pre').textContent = job.description || 'See the original listing for details.';
+  const link = find('a');
+  try {
+    const url = new URL(job.url);
+    if (url.protocol !== 'https:' || url.username || url.password) throw Error();
+    link.href = url.href;
+  } catch { link.remove(); }
+  const select = find('select'), notes = find('textarea'), button = find('button');
+  options(select);
+  select.value = job.stage;
+  notes.value = job.notes;
+  button.onclick = async () => {
+    const s = select.value, n = notes.value;
+    button.disabled = true;
+    try {
+      const stamp = await request('/rest/v1/rpc/track_job',{j:job.id,s,n,expected:job.stamp});
+      Object.assign(job,{stage:s,notes:n,stamp});
+      subtitle();
+      find('span').textContent = 'Saved';
+      filter();
+    } catch { find('span').textContent = 'Could not save. Copy notes before refreshing.'; }
+    finally {button.disabled = false;}
+  };
+  return el;
+}
+function filter() {
+  const q = $('q').value.trim().toLowerCase(), f = $('filter').value;
+  let visible = 0;
+  for (const job of jobs) {
+    job.el.hidden = Boolean((f && job.stage !== f) || !job.search.includes(q));
+    if (!job.el.hidden) visible++;
+  }
+  $('count').textContent = visible + ' of ' + jobs.length + ' jobs';
+}
+$('q').oninput = $('filter').onchange = filter;
+async function loadJobs() {
+  $('refresh').disabled = true;
+  $('msg').textContent = 'Loading jobs…';
+  const session = token;
+  try {
+    const rows = [];
+    for(let offset=0;;offset+=100) {
+      const page = await request('/rest/v1/jobs?select=id,title,location,work_arrangement,discovered_at,description,url,companies(display_name),application_status(status,notes,updated_at)&order=discovered_at.desc,id.asc&limit=100&offset='+offset);
+      if (!token || session !== token) return;
+      rows.push(...page);
+      if (page.length < 100) break;
+    }
+    jobs = rows.map(job => {
+      const value = job.application_status;
+      const state = Array.isArray(value) ? value[0] : value;
+      job.stage = state?.status || 'New';
+      job.notes = state?.notes || '';
+      job.stamp = state?.updated_at || null;
+      job.companies ||= {display_name:'Employer'};
+      job.search = [job.title,job.location,job.companies.display_name,job.description].join(' ').toLowerCase();
+      job.el = card(job);
+      return job;
+    });
+    $('list').replaceChildren(...jobs.map(j=>j.el));
+    filter();
+    $('msg').textContent = '';
+  } catch { if(token) $('msg').textContent = 'Unable to load jobs. Please refresh.'; }
+  finally { $('refresh').disabled = false; }
+}
+$('refresh').onclick = loadJobs;
+async function start() {
+  if (!code && !failed) return;
+  try {
+    const verifier = localStorage.getItem('careerpilot.pkce');
+    if (!verifier || !code) throw Error();
+    const auth = await request('/auth/v1/token?grant_type=pkce',{auth_code:code,code_verifier:verifier});
+    if (!auth.access_token) throw Error();
+    localStorage.removeItem('careerpilot.pkce');
+    token = auth.access_token;
+    timer = setTimeout(()=>clearSession('Session expired. Sign in again.'),auth.expires_in*1000);
+    $('login').hidden = true;
+    $('out').hidden = $('board').hidden = false;
+    await loadJobs();
+  } catch {clearSession('Request a fresh link and open it in the same browser.');}
+}
+start();

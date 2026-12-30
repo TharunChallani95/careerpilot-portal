@@ -10,6 +10,7 @@ history.replaceState(null,'',location.pathname);
 let token, timer, jobs = [];
 function clearSession(message) {
   clearTimeout(timer);
+  sessionStorage.removeItem('careerpilot.session');
   token = null;
   jobs = [];
   $('list').replaceChildren();
@@ -124,18 +125,29 @@ async function loadJobs() {
 }
 $('refresh').onclick = loadJobs;
 async function start() {
-  if (!code && !failed) return;
+  if (!code && !failed) {
+    const saved = JSON.parse(sessionStorage.getItem('careerpilot.session') || 'null');
+    if (saved && saved.until > Date.now()) {
+      openSession(saved.access, saved.until);
+      await loadJobs();
+    } else if (saved) clearSession('Session expired. Sign in again.');
+    return;
+  }
   try {
     const verifier = localStorage.getItem('careerpilot.pkce');
     if (!verifier || !code) throw Error();
     const auth = await request('/auth/v1/token?grant_type=pkce',{auth_code:code,code_verifier:verifier});
     if (!auth.access_token) throw Error();
     localStorage.removeItem('careerpilot.pkce');
-    token = auth.access_token;
-    timer = setTimeout(()=>clearSession('Session expired. Sign in again.'),auth.expires_in*1000);
-    $('login').hidden = true;
-    $('out').hidden = $('board').hidden = false;
+    openSession(auth.access_token, Date.now()+auth.expires_in*1000);
     await loadJobs();
   } catch {clearSession('Request a fresh link and open it in the same browser.');}
+}
+function openSession(access, until) {
+  token = access;
+  sessionStorage.setItem('careerpilot.session', JSON.stringify({access,until}));
+  timer = setTimeout(()=>clearSession('Session expired. Sign in again.'),Math.max(0,until-Date.now()));
+  $('login').hidden = true;
+  $('out').hidden = $('board').hidden = false;
 }
 start();

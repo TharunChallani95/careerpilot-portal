@@ -125,6 +125,7 @@ function filter() {
       ($('remote').checked && !job.match.remote) ||
       ($('visa').checked && job.match.visa !== 'Possible sponsorship') ||
       ($('attention').checked && !job.attention) ||
+      ($('family').value && job.match.family !== $('family').value) ||
       ($('company').value && job.companies.display_name !== $('company').value) ||
       ($('salary').value==='meets' && !(job.match.salary && job.match.salary.max>=4000000)) ||
       ($('salary').value==='unknown' && job.match.salary) ||
@@ -149,7 +150,7 @@ function orderJobs() {
   filter();
 }
 $('sort').onchange = orderJobs;
-$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = $('attention').onchange = $('company').onchange = $('salary').onchange = $('fresh').onchange = $('norisk').onchange = filter;
+$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = $('attention').onchange = $('family').onchange = $('company').onchange = $('salary').onchange = $('fresh').onchange = $('norisk').onchange = filter;
 async function loadJobs() {
   $('refresh').disabled = true;
   $('msg').textContent = 'Loading jobs…';
@@ -265,7 +266,7 @@ $('export').onclick = () => {
   a.download = 'careerpilot-jobs.csv'; a.click(); URL.revokeObjectURL(a.href);
 };
 
-const filterIds=['q','filter','profile','sort','threshold','region','company','salary','fresh'];
+const filterIds=['q','filter','profile','family','sort','threshold','region','company','salary','fresh'];
 const checkIds=['support','remote','visa','attention','norisk'];
 function saveFilters(){
   try{const s={};for(const id of filterIds)s[id]=$(id).value;for(const id of checkIds)s[id]=$(id).checked;

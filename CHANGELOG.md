@@ -9,3 +9,4 @@
 - Salary, freshness and hide-risk filters.
 - Company filter and export visible jobs to CSV.
 - Filters remembered between visits, with reset button.
+- Role-family filter: DevOps, GenAI, DevOps+GenAI, Automation/SDET, QA/QE.

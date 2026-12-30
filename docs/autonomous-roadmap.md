@@ -18,13 +18,20 @@ no auto-applying, no recruiter messages, no secrets in Git.
   discovered, duplicates, failed-source count), graceful if unavailable.
 - Dashboard: new in 24h, applied/interview counts. Archived jobs excluded.
 
+## Done — Sprint 3 (30 Dec 2026)
+- Needs-attention list without schema change: applied 7d+, interview 3d+,
+  saved 5d+, strong new match waiting 3d+ (good match 7d+). Filter checkbox,
+  dashboard count, attention-first sort, warning on card, recomputed on save.
+- Tests extended to 11 cases (attention rules, invalid dates, closed stages).
+
 ## Next, in priority order
 1. Verify discovery automation evidence (Actions runs) — needs read access
    to private careerpilot-discovery or Tharun pasting run status.
-3. Apply migration 0002 after backup check; then salary/experience/source filters.
-4. Follow-up dates + needs-attention list.
-5. Tier-A employer feed expansion in discovery repo.
-6. Score calibration against application outcomes.
+2. Apply migration 0002 after backup check and Tharun approval; then
+   salary/experience/source filters and stored follow-up dates.
+3. Tier-A employer feed expansion in discovery repo (needs his approval —
+   discovery repo is read-only until then).
+4. Score calibration against application outcomes.
 
 ## Guardrails
 - ₹0 operating cost; stop safely near free-tier limits.

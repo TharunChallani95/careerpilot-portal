@@ -6,3 +6,4 @@
 - Profile filter and dashboard counts. Match tests added.
 - Discovery health panel, new-24h/applied counts, archived excluded.
 - Needs-attention follow-up list (filter, count, sort, card warning).
+- Salary, freshness and hide-risk filters.

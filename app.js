@@ -94,6 +94,8 @@ function filter() {
   for (const job of jobs) {
     job.el.hidden = Boolean((f && job.stage !== f) || !job.search.includes(q) ||
       job.match.score < Number($('threshold').value) ||
+      ($('region').value && job.match.region !== $('region').value) ||
+      ($('support').checked && !job.match.support) ||
       ($('remote').checked && !job.match.remote) ||
       ($('visa').checked && job.match.visa !== 'Possible sponsorship'));
     if (!job.el.hidden) visible++;
@@ -107,7 +109,7 @@ function orderJobs() {
   filter();
 }
 $('sort').onchange = orderJobs;
-$('q').oninput = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = filter;
+$('q').oninput = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = filter;
 async function loadJobs() {
   $('refresh').disabled = true;
   $('msg').textContent = 'Loading jobs…';

@@ -1,0 +1,15 @@
+'use strict';
+const fs=require('fs'),assert=require('assert');
+const vm=require('vm');const ctx={};vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../match.js','utf8'),ctx);const assessListing=ctx.assessListing;
+const skills=['Azure DevOps','Docker','Kubernetes','Selenium','Python'];
+let r=assessListing({title:'Lead DevOps Engineer',location:'Chennai, India',description:'Azure DevOps Docker Kubernetes. Salary ₹35-45 LPA. 8-12 years.'},skills);
+assert.equal(r.profile,'india'); assert.ok(r.score>=80,r.score); assert.ok(!r.flags.join().includes('Below ₹40L'));
+r=assessListing({title:'AI QE Lead',location:'Bengaluru',description:'GenAI quality, Python. ₹15-30 lakh. 8-13 years.'},skills);
+assert.ok(r.score<=40); assert.ok(r.flags.join().includes('Below ₹40L'));
+r=assessListing({title:'Senior SDET',location:'Dublin, Ireland',description:'Selenium Python. We offer visa sponsorship and relocation assistance. 5-8 years.'},skills);
+assert.equal(r.profile,'international'); assert.equal(r.visa,'Possible sponsorship'); assert.ok(r.flags.join().includes('Below grade'));
+r=assessListing({title:'Junior QA Tester',location:'Pune',description:'Manual testing'},skills);
+assert.equal(r.score,0);
+r=assessListing({title:'Lead MLOps Engineer',location:'Hyderabad',description:'MLflow SageMaker mandatory. Immediate joiner.'},skills);
+assert.ok(r.flags.join().includes('mandatory tools')); assert.ok(r.flags.join().includes('Notice-period'));
+console.log('5 match tests passed');

@@ -175,6 +175,14 @@ async function loadJobs() {
           (failed ? ' · Failed sources ' + failed : ' · No failed sources');
       } else $('health').textContent = 'Discovery health: no runs visible yet.';
     } catch { $('health').textContent = 'Discovery health unavailable.'; }
+    try {
+      const src = await request('/rest/v1/job_sources?select=source_name,classification,enabled,last_checked_at&order=source_name.asc&limit=200');
+      if (Array.isArray(src) && src.length) {
+        const on=src.filter(s=>s.enabled).length;
+        const recent=src.map(s=>s.last_checked_at).filter(Boolean).sort().pop();
+        $('sources').textContent='Sources: '+on+' enabled of '+src.length+(recent?' · Last checked '+new Date(recent).toLocaleString():'');
+      }
+    } catch {}
     const prefs = await request('/rest/v1/user_preferences?select=preferences->matching_skills&limit=1').catch(()=>[]);
     if (!token || session !== token) return;
     const values = prefs?.[0]?.matching_skills;

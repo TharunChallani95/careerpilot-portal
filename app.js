@@ -24,7 +24,7 @@ function clearSession(message) {
   token = null;
   jobs = [];
   $('list').replaceChildren();
-  $('skills').textContent = ''; $('health').textContent = '';
+  $('skills').textContent = ''; $('health').textContent = ''; $('top').textContent='';
   $('board').hidden = $('out').hidden = true;
   $('login').hidden = false;
   $('msg').textContent = message;
@@ -140,6 +140,8 @@ function filter() {
   const today = jobs.filter(j=>Date.now()-new Date(j.discovered_at).getTime()<864e5).length;
   const applied = jobs.filter(j=>['Applied','Interviewed'].includes(j.stage)).length;
   const attention = jobs.filter(j=>j.attention).length;
+  const top=[...jobs].filter(j=>!j.el.hidden).sort((a,b)=>b.match.score-a.match.score).slice(0,3);
+  $('top').textContent = top.length ? 'Top visible: '+top.map(j=>j.companies.display_name+' — '+j.title+' ('+j.match.score+')').join(' · ') : '';
   $('count').textContent = visible + ' of ' + jobs.length + ' jobs · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored + ' · New 24h ' + today + ' · Applied/interview ' + applied + ' · Needs attention ' + attention;
 }
 function orderJobs() {

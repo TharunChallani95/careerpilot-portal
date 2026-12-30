@@ -13,3 +13,4 @@
 - Top visible matches strip.
 - Source registry and roadmap status docs.
 - Pipeline/family analytics strip and pending-plan/email/resume docs.
+- Possible-duplicate count and migration 0002 review pack.

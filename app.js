@@ -11,7 +11,6 @@ const failed = [location.search,location.hash.slice(1)].some(part => {
 });
 history.replaceState(null,'',location.pathname);
 let token, timer, jobs = [];
-let health = null;
 class RequestError extends Error {
   constructor(status) {
     super('Request failed');
@@ -24,9 +23,8 @@ function clearSession(message) {
   catch { message = 'Browser storage is unavailable. Allow site storage and reload.'; }
   token = null;
   jobs = [];
-let health = null;
   $('list').replaceChildren();
-  $('skills').textContent = ''; $('health').textContent = ''; health = null;
+  $('skills').textContent = ''; $('health').textContent = '';
   $('board').hidden = $('out').hidden = true;
   $('login').hidden = false;
   $('msg').textContent = message;
@@ -84,7 +82,7 @@ function card(job) {
   find('small').textContent = job.companies.display_name;
   find('.score').textContent = job.match.score + ' / 100';
   find('.score').classList.toggle('high',job.match.score>=80);
-  find('.why').textContent = job.match.reason;
+  find('.why').textContent = job.match.reason + (job.attention ? ' · ⚠ ' + job.attention : '');
   find('h2').textContent = job.title;
   const subtitle = () => find('p').textContent = [job.location,job.work_arrangement,job.stage,new Date(job.discovered_at).toLocaleDateString()].filter(Boolean).join(' · ');
   subtitle();
@@ -105,6 +103,8 @@ function card(job) {
     try {
       const stamp = await request('/rest/v1/rpc/track_job',{j:job.id,s,n,expected:job.stamp});
       Object.assign(job,{stage:s,notes:n,stamp});
+      job.attention = attentionReason(job);
+      find('.why').textContent = job.match.reason + (job.attention ? ' · ⚠ ' + job.attention : '');
       subtitle();
       find('span').textContent = 'Saved';
       filter();
@@ -123,7 +123,8 @@ function filter() {
       ($('profile').value && job.match.profile !== $('profile').value) ||
       ($('support').checked && !job.match.support) ||
       ($('remote').checked && !job.match.remote) ||
-      ($('visa').checked && job.match.visa !== 'Possible sponsorship'));
+      ($('visa').checked && job.match.visa !== 'Possible sponsorship') ||
+      ($('attention').checked && !job.attention));
     if (!job.el.hidden) visible++;
   }
   const india = jobs.filter(j=>j.match.profile==='india').length;
@@ -131,16 +132,18 @@ function filter() {
   const sponsored = jobs.filter(j=>j.match.visa==='Possible sponsorship').length;
   const today = jobs.filter(j=>Date.now()-new Date(j.discovered_at).getTime()<864e5).length;
   const applied = jobs.filter(j=>['Applied','Interviewed'].includes(j.stage)).length;
-  $('count').textContent = visible + ' of ' + jobs.length + ' jobs · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored + ' · New 24h ' + today + ' · Applied/interview ' + applied;
+  const attention = jobs.filter(j=>j.attention).length;
+  $('count').textContent = visible + ' of ' + jobs.length + ' jobs · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored + ' · New 24h ' + today + ' · Applied/interview ' + applied + ' · Needs attention ' + attention;
 }
 function orderJobs() {
   const sorted = [...jobs];
   if ($('sort').value === 'match') sorted.sort((a,b)=>b.match.score-a.match.score);
+  if ($('sort').value === 'attention') sorted.sort((a,b)=>(Boolean(b.attention)-Boolean(a.attention)) || b.match.score-a.match.score);
   $('list').replaceChildren(...sorted.map(j=>j.el));
   filter();
 }
 $('sort').onchange = orderJobs;
-$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = filter;
+$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = $('attention').onchange = filter;
 async function loadJobs() {
   $('refresh').disabled = true;
   $('msg').textContent = 'Loading jobs…';
@@ -179,6 +182,7 @@ async function loadJobs() {
       job.companies ||= {display_name:'Employer'};
       job.search = [job.title,job.location,job.companies.display_name,job.description].join(' ').toLowerCase();
       job.match = assessListing(job,skills);
+      job.attention = attentionReason(job);
       job.el = card(job);
       return job;
     });

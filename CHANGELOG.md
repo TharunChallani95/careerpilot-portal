@@ -5,3 +5,4 @@
 - ₹40L floor flag/cap, experience/notice/contract/shift/tool-risk flags.
 - Profile filter and dashboard counts. Match tests added.
 - Discovery health panel, new-24h/applied counts, archived excluded.
+- Needs-attention follow-up list (filter, count, sort, card warning).

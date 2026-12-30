@@ -70,3 +70,29 @@ function assessListing(job, skills) {
   score = Math.max(0, Math.min(100, score));
   return {score,remote,visa,region: india?'india':region,support,profile,flags,salary,experience:exp,reason:reasons.join(' · ')};
 }
+// Follow-up attention, derived only from stage, last tracking update,
+// discovery date and score. No new stored fields needed, so this works
+// before migration 0002 is approved/applied. Returns '' when nothing is due.
+function attentionReason(job, now) {
+  const stage = job.stage || 'New';
+  if (stage === 'Rejected' || stage === 'Archived') return '';
+  const at = Number.isFinite(now) ? now : Date.now();
+  const daysSince = value => {
+    const t = new Date(value).getTime();
+    return Number.isFinite(t) ? Math.floor((at - t) / 864e5) : null;
+  };
+  const updated = daysSince(job.stamp);
+  const discovered = daysSince(job.discovered_at);
+  const score = job.match && Number.isFinite(job.match.score) ? job.match.score : 0;
+  if (stage === 'Interviewed' && updated !== null && updated >= 3)
+    return 'Follow up: interview stage, no update for ' + updated + 'd';
+  if (stage === 'Applied' && updated !== null && updated >= 7)
+    return 'Follow up: applied, no update for ' + updated + 'd';
+  if (stage === 'Saved' && updated !== null && updated >= 5)
+    return 'Saved ' + updated + 'd ago — decide or archive';
+  if (stage === 'New' && score >= 80 && discovered !== null && discovered >= 3)
+    return 'Strong match waiting ' + discovered + 'd';
+  if (stage === 'New' && score >= 60 && discovered !== null && discovered >= 7)
+    return 'Good match waiting ' + discovered + 'd';
+  return '';
+}

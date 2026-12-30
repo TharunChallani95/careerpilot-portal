@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('fs'),assert=require('assert');
-const vm=require('vm');const ctx={};vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../match.js','utf8'),ctx);const assessListing=ctx.assessListing;
+const vm=require('vm');const ctx={};vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../match.js','utf8'),ctx);const assessListing=ctx.assessListing; const attentionReason=ctx.attentionReason;
 const skills=['Azure DevOps','Docker','Kubernetes','Selenium','Python'];
 let r=assessListing({title:'Lead DevOps Engineer',location:'Chennai, India',description:'Azure DevOps Docker Kubernetes. Salary ₹35-45 LPA. 8-12 years.'},skills);
 assert.equal(r.profile,'india'); assert.ok(r.score>=80,r.score); assert.ok(!r.flags.join().includes('Below ₹40L'));
@@ -12,4 +12,11 @@ r=assessListing({title:'Junior QA Tester',location:'Pune',description:'Manual te
 assert.equal(r.score,0);
 r=assessListing({title:'Lead MLOps Engineer',location:'Hyderabad',description:'MLflow SageMaker mandatory. Immediate joiner.'},skills);
 assert.ok(r.flags.join().includes('mandatory tools')); assert.ok(r.flags.join().includes('Notice-period'));
-console.log('5 match tests passed');
+const now=Date.parse('2026-12-30T12:00:00Z'), day=864e5, ago=n=>new Date(now-n*day).toISOString();
+assert.ok(attentionReason({stage:'Applied',stamp:ago(9),discovered_at:ago(12),match:{score:70}},now).includes('applied'));
+assert.equal(attentionReason({stage:'Applied',stamp:ago(2),discovered_at:ago(12),match:{score:70}},now),'');
+assert.ok(attentionReason({stage:'Interviewed',stamp:ago(4),discovered_at:ago(20),match:{score:70}},now).includes('interview'));
+assert.ok(attentionReason({stage:'New',stamp:null,discovered_at:ago(5),match:{score:90}},now).includes('Strong match'));
+assert.equal(attentionReason({stage:'Rejected',stamp:ago(30),discovered_at:ago(40),match:{score:90}},now),'');
+assert.equal(attentionReason({stage:'Applied',stamp:'not-a-date',discovered_at:ago(40),match:{score:90}},now),'');
+console.log('11 match tests passed');

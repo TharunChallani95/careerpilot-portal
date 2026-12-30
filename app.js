@@ -140,6 +140,9 @@ function filter() {
   const today = jobs.filter(j=>Date.now()-new Date(j.discovered_at).getTime()<864e5).length;
   const applied = jobs.filter(j=>['Applied','Interviewed'].includes(j.stage)).length;
   const attention = jobs.filter(j=>j.attention).length;
+  const byStage=s=>jobs.filter(j=>j.stage===s).length;
+  const byFamily=f=>jobs.filter(j=>j.match.family===f).length;
+  $('analytics').textContent='Pipeline: Saved '+byStage('Saved')+' · Applied '+byStage('Applied')+' · Interview '+byStage('Interviewed')+' · Rejected '+byStage('Rejected')+' | Families: DevOps '+byFamily('devops')+' · GenAI '+byFamily('genai')+' · DevOps+GenAI '+byFamily('devops-genai')+' · Automation '+byFamily('automation')+' · QA '+byFamily('qa');
   const top=[...jobs].filter(j=>!j.el.hidden).sort((a,b)=>b.match.score-a.match.score).slice(0,3);
   $('top').textContent = top.length ? 'Top visible: '+top.map(j=>j.companies.display_name+' — '+j.title+' ('+j.match.score+')').join(' · ') : '';
   $('count').textContent = visible + ' of ' + jobs.length + ' jobs · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored + ' · New 24h ' + today + ' · Applied/interview ' + applied + ' · Needs attention ' + attention;

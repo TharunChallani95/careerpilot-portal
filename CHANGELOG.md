@@ -12,3 +12,4 @@
 - Role-family filter: DevOps, GenAI, DevOps+GenAI, Automation/SDET, QA/QE.
 - Top visible matches strip.
 - Source registry and roadmap status docs.
+- Pipeline/family analytics strip and pending-plan/email/resume docs.

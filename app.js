@@ -8,6 +8,12 @@ const code = new URLSearchParams(location.search).get('code');
 const failed = location.hash.includes('error') || location.search.includes('error');
 history.replaceState(null,'',location.pathname);
 let token, timer, jobs = [];
+class RequestError extends Error {
+  constructor(status) {
+    super('Request failed');
+    this.status = status;
+  }
+}
 function clearSession(message) {
   clearTimeout(timer);
   sessionStorage.removeItem('careerpilot.session');
@@ -26,7 +32,7 @@ async function request(path, body) {
     method:body ? 'POST':'GET', headers, body:JSON.stringify(body), cache:'no-store',redirect:'error'
   });
   if (response.status === 401 && token) clearSession('Session expired. Sign in again.');
-  if (!response.ok) throw Error('Request failed');
+  if (!response.ok) throw new RequestError(response.status);
   return response.status === 204 ? null : response.json();
 }
 const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
@@ -37,12 +43,16 @@ $('login').onsubmit = async e => {
   try {
     const verifier = encode(crypto.getRandomValues(new Uint8Array(48)));
     const challenge = encode(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
-    localStorage.setItem('careerpilot.pkce',verifier);
     await request('/auth/v1/otp?redirect_to='+encodeURIComponent(redirect),{
       email:$('email').value.trim(),create_user:false,code_challenge:challenge,code_challenge_method:'s256'
     });
+    localStorage.setItem('careerpilot.pkce',verifier);
     $('msg').textContent = 'Open the newest link in this same browser and device.';
-  } catch { $('msg').textContent = 'Could not send a link. Check your registered email and try again later.'; }
+  } catch (error) {
+    $('msg').textContent = error instanceof RequestError && error.status === 429
+      ? 'Too many sign-in emails were requested. Wait before trying again.'
+      : 'Could not send a link. Check your registered email and try again later.';
+  }
   finally { button.disabled = false; }
 };
 $('out').onclick = () => {

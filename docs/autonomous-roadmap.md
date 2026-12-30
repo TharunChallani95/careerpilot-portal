@@ -13,10 +13,14 @@ no auto-applying, no recruiter messages, no secrets in Git.
 - Portal: profile filter, India region, dashboard counts in job counter.
 - Tests: tests/match.test.js (5 cases, node).
 
+## Done — Sprint 2 (30 Dec 2026)
+- Discovery health panel from discovery_runs (last run, status, added,
+  discovered, duplicates, failed-source count), graceful if unavailable.
+- Dashboard: new in 24h, applied/interview counts. Archived jobs excluded.
+
 ## Next, in priority order
-1. Verify discovery automation evidence (Actions runs, discovery_runs) — needs
-   read access to private careerpilot-discovery or Tharun pasting run status.
-2. Source health panel in portal (last sync, failed sources) from discovery_runs.
+1. Verify discovery automation evidence (Actions runs) — needs read access
+   to private careerpilot-discovery or Tharun pasting run status.
 3. Apply migration 0002 after backup check; then salary/experience/source filters.
 4. Follow-up dates + needs-attention list.
 5. Tier-A employer feed expansion in discovery repo.

@@ -24,7 +24,7 @@ function clearSession(message) {
   token = null;
   jobs = [];
   $('list').replaceChildren();
-  $('skills').textContent = '';
+  $('skills').textContent = ''; $('health').textContent = '';
   $('board').hidden = $('out').hidden = true;
   $('login').hidden = false;
   $('msg').textContent = message;
@@ -82,7 +82,7 @@ function card(job) {
   find('small').textContent = job.companies.display_name;
   find('.score').textContent = job.match.score + ' / 100';
   find('.score').classList.toggle('high',job.match.score>=80);
-  find('.why').textContent = job.match.reason;
+  find('.why').textContent = job.match.reason + (job.attention ? ' · ⚠ ' + job.attention : '');
   find('h2').textContent = job.title;
   const subtitle = () => find('p').textContent = [job.location,job.work_arrangement,job.stage,new Date(job.discovered_at).toLocaleDateString()].filter(Boolean).join(' · ');
   subtitle();
@@ -103,6 +103,8 @@ function card(job) {
     try {
       const stamp = await request('/rest/v1/rpc/track_job',{j:job.id,s,n,expected:job.stamp});
       Object.assign(job,{stage:s,notes:n,stamp});
+      job.attention = attentionReason(job);
+      find('.why').textContent = job.match.reason + (job.attention ? ' · ⚠ ' + job.attention : '');
       subtitle();
       find('span').textContent = 'Saved';
       filter();
@@ -118,26 +120,47 @@ function filter() {
     job.el.hidden = Boolean((f && job.stage !== f) || !job.search.includes(q) ||
       job.match.score < Number($('threshold').value) ||
       ($('region').value && job.match.region !== $('region').value) ||
+      ($('profile').value && job.match.profile !== $('profile').value) ||
       ($('support').checked && !job.match.support) ||
       ($('remote').checked && !job.match.remote) ||
-      ($('visa').checked && job.match.visa !== 'Possible sponsorship'));
+      ($('visa').checked && job.match.visa !== 'Possible sponsorship') ||
+      ($('attention').checked && !job.attention));
     if (!job.el.hidden) visible++;
   }
-  $('count').textContent = visible + ' of ' + jobs.length + ' jobs';
+  const india = jobs.filter(j=>j.match.profile==='india').length;
+  const strong = jobs.filter(j=>j.match.score>=80).length;
+  const sponsored = jobs.filter(j=>j.match.visa==='Possible sponsorship').length;
+  const today = jobs.filter(j=>Date.now()-new Date(j.discovered_at).getTime()<864e5).length;
+  const applied = jobs.filter(j=>['Applied','Interviewed'].includes(j.stage)).length;
+  const attention = jobs.filter(j=>j.attention).length;
+  $('count').textContent = visible + ' of ' + jobs.length + ' jobs · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored + ' · New 24h ' + today + ' · Applied/interview ' + applied + ' · Needs attention ' + attention;
 }
 function orderJobs() {
   const sorted = [...jobs];
   if ($('sort').value === 'match') sorted.sort((a,b)=>b.match.score-a.match.score);
+  if ($('sort').value === 'attention') sorted.sort((a,b)=>(Boolean(b.attention)-Boolean(a.attention)) || b.match.score-a.match.score);
   $('list').replaceChildren(...sorted.map(j=>j.el));
   filter();
 }
 $('sort').onchange = orderJobs;
-$('q').oninput = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = filter;
+$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = $('attention').onchange = filter;
 async function loadJobs() {
   $('refresh').disabled = true;
   $('msg').textContent = 'Loading jobs…';
   const session = token;
   try {
+    try {
+      const runs = await request('/rest/v1/discovery_runs?select=started_at,completed_at,status,added,discovered,duplicates,failed_sources&order=started_at.desc&limit=1');
+      const run = runs?.[0];
+      if (run) {
+        const failed = Array.isArray(run.failed_sources) ? run.failed_sources.length : 0;
+        const when = run.completed_at || run.started_at;
+        $('health').textContent = 'Last discovery: ' + (when ? new Date(when).toLocaleString() : 'unknown') +
+          ' · Status ' + (run.status || 'unknown') + ' · Added ' + (run.added ?? 0) +
+          ' · Discovered ' + (run.discovered ?? 0) + ' · Duplicates ' + (run.duplicates ?? 0) +
+          (failed ? ' · Failed sources ' + failed : ' · No failed sources');
+      } else $('health').textContent = 'Discovery health: no runs visible yet.';
+    } catch { $('health').textContent = 'Discovery health unavailable.'; }
     const prefs = await request('/rest/v1/user_preferences?select=preferences->matching_skills&limit=1').catch(()=>[]);
     if (!token || session !== token) return;
     const values = prefs?.[0]?.matching_skills;
@@ -145,7 +168,7 @@ async function loadJobs() {
     $('skills').textContent = skills.length ? 'Your skills: '+skills.join(', ') : 'Skills unavailable. Scores use title and seniority only.';
     const rows = [];
     for(let offset=0;;offset+=100) {
-      const page = await request('/rest/v1/jobs?select=id,title,location,work_arrangement,discovered_at,description,url,companies(display_name),application_status(status,notes,updated_at)&order=discovered_at.desc,id.asc&limit=100&offset='+offset);
+      const page = await request('/rest/v1/jobs?select=id,title,location,work_arrangement,discovered_at,description,url,companies(display_name),application_status(status,notes,updated_at)&archived=eq.false&order=discovered_at.desc,id.asc&limit=100&offset='+offset);
       if (!token || session !== token) return;
       rows.push(...page);
       if (page.length < 100) break;
@@ -159,6 +182,7 @@ async function loadJobs() {
       job.companies ||= {display_name:'Employer'};
       job.search = [job.title,job.location,job.companies.display_name,job.description].join(' ').toLowerCase();
       job.match = assessListing(job,skills);
+      job.attention = attentionReason(job);
       job.el = card(job);
       return job;
     });

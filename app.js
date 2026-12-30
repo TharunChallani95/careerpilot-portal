@@ -125,6 +125,7 @@ function filter() {
       ($('remote').checked && !job.match.remote) ||
       ($('visa').checked && job.match.visa !== 'Possible sponsorship') ||
       ($('attention').checked && !job.attention) ||
+      ($('company').value && job.companies.display_name !== $('company').value) ||
       ($('salary').value==='meets' && !(job.match.salary && job.match.salary.max>=4000000)) ||
       ($('salary').value==='unknown' && job.match.salary) ||
       ($('salary').value==='below' && !(job.match.salary && job.match.salary.max<4000000)) ||
@@ -148,7 +149,7 @@ function orderJobs() {
   filter();
 }
 $('sort').onchange = orderJobs;
-$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = $('attention').onchange = $('salary').onchange = $('fresh').onchange = $('norisk').onchange = filter;
+$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = $('attention').onchange = $('company').onchange = $('salary').onchange = $('fresh').onchange = $('norisk').onchange = filter;
 async function loadJobs() {
   $('refresh').disabled = true;
   $('msg').textContent = 'Loading jobs…';
@@ -191,6 +192,8 @@ async function loadJobs() {
       job.el = card(job);
       return job;
     });
+    const companies=[...new Set(jobs.map(j=>j.companies.display_name))].sort();
+    $('company').replaceChildren(new Option('All companies',''),...companies.map(c=>new Option(c,c)));
     orderJobs();
     $('msg').textContent = '';
   } catch { if(token) $('msg').textContent = 'Unable to load jobs. Please refresh.'; }
@@ -249,3 +252,14 @@ function openSession(access, until, persist = true) {
   $('out').hidden = $('board').hidden = false;
 }
 start();
+
+$('export').onclick = () => {
+  const rows = [['Company','Title','Location','Score','Profile','Stage','Flags','URL']];
+  for (const job of jobs.filter(j=>!j.el.hidden)) rows.push([
+    job.companies.display_name, job.title, job.location||'', job.match.score,
+    job.match.profile, job.stage, (job.match.flags||[]).join('; '), job.url]);
+  const csv = rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download = 'careerpilot-jobs.csv'; a.click(); URL.revokeObjectURL(a.href);
+};

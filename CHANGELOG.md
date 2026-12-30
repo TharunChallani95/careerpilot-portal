@@ -8,3 +8,4 @@
 - Needs-attention follow-up list (filter, count, sort, card warning).
 - Salary, freshness and hide-risk filters.
 - Company filter and export visible jobs to CSV.
+- Filters remembered between visits, with reset button.

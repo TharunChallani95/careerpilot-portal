@@ -194,6 +194,7 @@ async function loadJobs() {
     });
     const companies=[...new Set(jobs.map(j=>j.companies.display_name))].sort();
     $('company').replaceChildren(new Option('All companies',''),...companies.map(c=>new Option(c,c)));
+    restoreFilters();
     orderJobs();
     $('msg').textContent = '';
   } catch { if(token) $('msg').textContent = 'Unable to load jobs. Please refresh.'; }
@@ -263,3 +264,20 @@ $('export').onclick = () => {
   a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   a.download = 'careerpilot-jobs.csv'; a.click(); URL.revokeObjectURL(a.href);
 };
+
+const filterIds=['q','filter','profile','sort','threshold','region','company','salary','fresh'];
+const checkIds=['support','remote','visa','attention','norisk'];
+function saveFilters(){
+  try{const s={};for(const id of filterIds)s[id]=$(id).value;for(const id of checkIds)s[id]=$(id).checked;
+  localStorage.setItem('careerpilot.filters',JSON.stringify(s));}catch{}
+}
+function restoreFilters(){
+  try{const s=JSON.parse(localStorage.getItem('careerpilot.filters'));if(!s)return;
+  for(const id of filterIds)if(typeof s[id]==='string')$(id).value=s[id];
+  for(const id of checkIds)if(typeof s[id]==='boolean')$(id).checked=s[id];}catch{}
+}
+for(const id of [...filterIds,...checkIds]) $(id).addEventListener('change',saveFilters);
+$('q').addEventListener('input',saveFilters);
+$('reset').onclick=()=>{for(const id of filterIds)$(id).value=id==='sort'?'match':id==='threshold'||id==='fresh'?'0':'';
+  for(const id of checkIds)$(id).checked=false;saveFilters();orderJobs();};
+restoreFilters();

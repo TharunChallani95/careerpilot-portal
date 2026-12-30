@@ -118,12 +118,16 @@ function filter() {
     job.el.hidden = Boolean((f && job.stage !== f) || !job.search.includes(q) ||
       job.match.score < Number($('threshold').value) ||
       ($('region').value && job.match.region !== $('region').value) ||
+      ($('profile').value && job.match.profile !== $('profile').value) ||
       ($('support').checked && !job.match.support) ||
       ($('remote').checked && !job.match.remote) ||
       ($('visa').checked && job.match.visa !== 'Possible sponsorship'));
     if (!job.el.hidden) visible++;
   }
-  $('count').textContent = visible + ' of ' + jobs.length + ' jobs';
+  const india = jobs.filter(j=>j.match.profile==='india').length;
+  const strong = jobs.filter(j=>j.match.score>=80).length;
+  const sponsored = jobs.filter(j=>j.match.visa==='Possible sponsorship').length;
+  $('count').textContent = visible + ' of ' + jobs.length + ' jobs · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored;
 }
 function orderJobs() {
   const sorted = [...jobs];
@@ -132,7 +136,7 @@ function orderJobs() {
   filter();
 }
 $('sort').onchange = orderJobs;
-$('q').oninput = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = filter;
+$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = filter;
 async function loadJobs() {
   $('refresh').disabled = true;
   $('msg').textContent = 'Loading jobs…';

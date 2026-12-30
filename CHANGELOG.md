@@ -1,0 +1,6 @@
+# Changelog
+
+## Unreleased (billu/careerpilot-upgrade)
+- Dual India/International queues with DevOps+GenAI-led scoring.
+- ₹40L floor flag/cap, experience/notice/contract/shift/tool-risk flags.
+- Profile filter and dashboard counts. Match tests added.

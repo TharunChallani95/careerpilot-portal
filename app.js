@@ -11,6 +11,7 @@ const failed = [location.search,location.hash.slice(1)].some(part => {
 });
 history.replaceState(null,'',location.pathname);
 let token, timer, jobs = [];
+let health = null;
 class RequestError extends Error {
   constructor(status) {
     super('Request failed');
@@ -23,8 +24,9 @@ function clearSession(message) {
   catch { message = 'Browser storage is unavailable. Allow site storage and reload.'; }
   token = null;
   jobs = [];
+let health = null;
   $('list').replaceChildren();
-  $('skills').textContent = '';
+  $('skills').textContent = ''; $('health').textContent = ''; health = null;
   $('board').hidden = $('out').hidden = true;
   $('login').hidden = false;
   $('msg').textContent = message;
@@ -127,7 +129,9 @@ function filter() {
   const india = jobs.filter(j=>j.match.profile==='india').length;
   const strong = jobs.filter(j=>j.match.score>=80).length;
   const sponsored = jobs.filter(j=>j.match.visa==='Possible sponsorship').length;
-  $('count').textContent = visible + ' of ' + jobs.length + ' jobs · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored;
+  const today = jobs.filter(j=>Date.now()-new Date(j.discovered_at).getTime()<864e5).length;
+  const applied = jobs.filter(j=>['Applied','Interviewed'].includes(j.stage)).length;
+  $('count').textContent = visible + ' of ' + jobs.length + ' jobs · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored + ' · New 24h ' + today + ' · Applied/interview ' + applied;
 }
 function orderJobs() {
   const sorted = [...jobs];
@@ -142,6 +146,18 @@ async function loadJobs() {
   $('msg').textContent = 'Loading jobs…';
   const session = token;
   try {
+    try {
+      const runs = await request('/rest/v1/discovery_runs?select=started_at,completed_at,status,added,discovered,duplicates,failed_sources&order=started_at.desc&limit=1');
+      const run = runs?.[0];
+      if (run) {
+        const failed = Array.isArray(run.failed_sources) ? run.failed_sources.length : 0;
+        const when = run.completed_at || run.started_at;
+        $('health').textContent = 'Last discovery: ' + (when ? new Date(when).toLocaleString() : 'unknown') +
+          ' · Status ' + (run.status || 'unknown') + ' · Added ' + (run.added ?? 0) +
+          ' · Discovered ' + (run.discovered ?? 0) + ' · Duplicates ' + (run.duplicates ?? 0) +
+          (failed ? ' · Failed sources ' + failed : ' · No failed sources');
+      } else $('health').textContent = 'Discovery health: no runs visible yet.';
+    } catch { $('health').textContent = 'Discovery health unavailable.'; }
     const prefs = await request('/rest/v1/user_preferences?select=preferences->matching_skills&limit=1').catch(()=>[]);
     if (!token || session !== token) return;
     const values = prefs?.[0]?.matching_skills;
@@ -149,7 +165,7 @@ async function loadJobs() {
     $('skills').textContent = skills.length ? 'Your skills: '+skills.join(', ') : 'Skills unavailable. Scores use title and seniority only.';
     const rows = [];
     for(let offset=0;;offset+=100) {
-      const page = await request('/rest/v1/jobs?select=id,title,location,work_arrangement,discovered_at,description,url,companies(display_name),application_status(status,notes,updated_at)&order=discovered_at.desc,id.asc&limit=100&offset='+offset);
+      const page = await request('/rest/v1/jobs?select=id,title,location,work_arrangement,discovered_at,description,url,companies(display_name),application_status(status,notes,updated_at)&archived=eq.false&order=discovered_at.desc,id.asc&limit=100&offset='+offset);
       if (!token || session !== token) return;
       rows.push(...page);
       if (page.length < 100) break;

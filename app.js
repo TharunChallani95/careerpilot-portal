@@ -5,7 +5,10 @@ const apikey = 'sb_publishable__Av0jxL4xsyya1oCLUfwvw_MlYH__ej';
 const stages = ['New','Saved','Applied','Interviewed','Rejected','Archived'];
 const redirect = location.origin + location.pathname;
 const code = new URLSearchParams(location.search).get('code');
-const failed = location.hash.includes('error') || location.search.includes('error');
+const failed = [location.search,location.hash.slice(1)].some(part => {
+  const params = new URLSearchParams(part);
+  return params.has('error') || params.has('error_code');
+});
 history.replaceState(null,'',location.pathname);
 let token, timer, jobs = [];
 class RequestError extends Error {
@@ -16,7 +19,8 @@ class RequestError extends Error {
 }
 function clearSession(message) {
   clearTimeout(timer);
-  sessionStorage.removeItem('careerpilot.session');
+  try { sessionStorage.removeItem('careerpilot.session'); }
+  catch { message = 'Browser storage is unavailable. Allow site storage and reload.'; }
   token = null;
   jobs = [];
   $('list').replaceChildren();
@@ -38,9 +42,14 @@ async function request(path, body) {
 const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 $('login').onsubmit = async e => {
   e.preventDefault();
-  const button = e.submitter;
+  const button = e.submitter || $('login').querySelector('button');
   button.disabled = true;
   try {
+    for (const storage of [localStorage,sessionStorage]) {
+      const key = 'careerpilot.probe.' + crypto.randomUUID();
+      storage.setItem(key,'1');
+      storage.removeItem(key);
+    }
     const verifier = encode(crypto.getRandomValues(new Uint8Array(48)));
     const challenge = encode(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
     await request('/auth/v1/otp?redirect_to='+encodeURIComponent(redirect),{
@@ -49,6 +58,10 @@ $('login').onsubmit = async e => {
     localStorage.setItem('careerpilot.pkce',verifier);
     $('msg').textContent = 'Open the newest link in this same browser and device.';
   } catch (error) {
+    if (error instanceof DOMException && ['SecurityError','QuotaExceededError'].includes(error.name)) {
+      $('msg').textContent = 'Browser storage is unavailable. Allow site storage and reload.';
+      return;
+    }
     $('msg').textContent = error instanceof RequestError && error.status === 429
       ? 'Too many sign-in emails were requested. Wait before trying again.'
       : 'Could not send a link. Check your registered email and try again later.';
@@ -155,28 +168,53 @@ async function loadJobs() {
   finally { $('refresh').disabled = false; }
 }
 $('refresh').onclick = loadJobs;
-async function start() {
-  if (!code && !failed) {
-    const saved = JSON.parse(sessionStorage.getItem('careerpilot.session') || 'null');
-    if (saved && saved.until > Date.now()) {
-      openSession(saved.access, saved.until);
-      await loadJobs();
-    } else if (saved) clearSession('Session expired. Sign in again.');
-    return;
-  }
+async function restoreSession() {
+  let saved;
   try {
+    saved = JSON.parse(sessionStorage.getItem('careerpilot.session'));
+  } catch {
+    clearSession('Session unavailable. Sign in again.');
+    return false;
+  }
+  if (saved && typeof saved.access === 'string' && saved.access &&
+      Number.isFinite(saved.until) && saved.until > Date.now()) {
+    openSession(saved.access, saved.until, false);
+    await loadJobs();
+    return Boolean(token);
+  }
+  if (saved) clearSession('Session expired. Sign in again.');
+  return false;
+}
+async function start() {
+  if (!code && !failed) return restoreSession();
+  $('login').hidden = true;
+  $('msg').textContent = 'Checking sign-in link…';
+  let message = 'This link is invalid or expired. Request a fresh link.';
+  try {
+    if (failed || !code) throw Error();
+    message = 'Open the newest link in the browser profile where you requested it.';
     const verifier = localStorage.getItem('careerpilot.pkce');
-    if (!verifier || !code) throw Error();
+    if (!verifier) throw Error();
+    message = 'Could not verify this link. Request a fresh link in this browser profile.';
     const auth = await request('/auth/v1/token?grant_type=pkce',{auth_code:code,code_verifier:verifier});
-    if (!auth.access_token) throw Error();
-    localStorage.removeItem('careerpilot.pkce');
+    if (typeof auth.access_token !== 'string' || !auth.access_token ||
+        !Number.isFinite(auth.expires_in) || auth.expires_in <= 0) throw Error();
+    if (localStorage.getItem('careerpilot.pkce') === verifier) {
+      localStorage.removeItem('careerpilot.pkce');
+    }
     openSession(auth.access_token, Date.now()+auth.expires_in*1000);
     await loadJobs();
-  } catch {clearSession('Request a fresh link and open it in the same browser.');}
+  } catch (error) {
+    if (await restoreSession()) return;
+    if (error instanceof RequestError && error.status === 429) {
+      message = 'Too many sign-in attempts. Wait before trying again.';
+    }
+    clearSession(message);
+  }
 }
-function openSession(access, until) {
+function openSession(access, until, persist = true) {
+  if (persist) sessionStorage.setItem('careerpilot.session', JSON.stringify({access,until}));
   token = access;
-  sessionStorage.setItem('careerpilot.session', JSON.stringify({access,until}));
   timer = setTimeout(()=>clearSession('Session expired. Sign in again.'),Math.max(0,until-Date.now()));
   $('login').hidden = true;
   $('out').hidden = $('board').hidden = false;

@@ -68,7 +68,8 @@ function assessListing(job, skills) {
   if (missingTools.length) flags.push('Check mandatory tools: '+missingTools.join(', '));
   if (flags.length) reasons.push('Flags: '+flags.join('; '));
   score = Math.max(0, Math.min(100, score));
-  return {score,remote,visa,region: india?'india':region,support,profile,flags,salary,experience:exp,reason:reasons.join(' · ')};
+  const family=devops&&genai?'devops-genai':devops?'devops':genai?'genai':automation?'automation':qa?'qa':'other';
+  return {score,remote,visa,region: india?'india':region,support,profile,family,flags,salary,experience:exp,reason:reasons.join(' · ')};
 }
 // Follow-up attention, derived only from stage, last tracking update,
 // discovery date and score. No new stored fields needed, so this works

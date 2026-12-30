@@ -19,4 +19,5 @@ assert.ok(attentionReason({stage:'Interviewed',stamp:ago(4),discovered_at:ago(20
 assert.ok(attentionReason({stage:'New',stamp:null,discovered_at:ago(5),match:{score:90}},now).includes('Strong match'));
 assert.equal(attentionReason({stage:'Rejected',stamp:ago(30),discovered_at:ago(40),match:{score:90}},now),'');
 assert.equal(attentionReason({stage:'Applied',stamp:'not-a-date',discovered_at:ago(40),match:{score:90}},now),'');
+r=assessListing({title:'Lead DevOps GenAI Engineer',location:'Chennai',description:'Docker'},skills);assert.equal(r.family,'devops-genai');
 console.log('11 match tests passed');

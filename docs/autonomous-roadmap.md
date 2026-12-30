@@ -38,3 +38,7 @@ no auto-applying, no recruiter messages, no secrets in Git.
 - Permitted sources only; no CAPTCHA/auth bypass; no scraping against terms.
 - Sponsorship only from quoted employer wording.
 - Never fabricate skills/experience; unknown stays unknown.
+
+## Status 30 Dec 2026 evening
+Sprints 1-4 merged to main. Sprints 5-8 on branch awaiting Tharun review/merge together.
+Next: source expansion in discovery repo, migration 0002 approval, email alerts design.

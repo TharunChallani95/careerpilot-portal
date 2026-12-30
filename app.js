@@ -24,7 +24,7 @@ function clearSession(message) {
   token = null;
   jobs = [];
   $('list').replaceChildren();
-  $('skills').textContent = ''; $('health').textContent = '';
+  $('skills').textContent = ''; $('health').textContent = ''; $('top').textContent='';
   $('board').hidden = $('out').hidden = true;
   $('login').hidden = false;
   $('msg').textContent = message;
@@ -125,6 +125,8 @@ function filter() {
       ($('remote').checked && !job.match.remote) ||
       ($('visa').checked && job.match.visa !== 'Possible sponsorship') ||
       ($('attention').checked && !job.attention) ||
+      ($('family').value && job.match.family !== $('family').value) ||
+      ($('company').value && job.companies.display_name !== $('company').value) ||
       ($('salary').value==='meets' && !(job.match.salary && job.match.salary.max>=4000000)) ||
       ($('salary').value==='unknown' && job.match.salary) ||
       ($('salary').value==='below' && !(job.match.salary && job.match.salary.max<4000000)) ||
@@ -138,6 +140,13 @@ function filter() {
   const today = jobs.filter(j=>Date.now()-new Date(j.discovered_at).getTime()<864e5).length;
   const applied = jobs.filter(j=>['Applied','Interviewed'].includes(j.stage)).length;
   const attention = jobs.filter(j=>j.attention).length;
+  const byStage=s=>jobs.filter(j=>j.stage===s).length;
+  const byFamily=f=>jobs.filter(j=>j.match.family===f).length;
+  $('analytics').textContent='Pipeline: Saved '+byStage('Saved')+' · Applied '+byStage('Applied')+' · Interview '+byStage('Interviewed')+' · Rejected '+byStage('Rejected')+' | Families: DevOps '+byFamily('devops')+' · GenAI '+byFamily('genai')+' · DevOps+GenAI '+byFamily('devops-genai')+' · Automation '+byFamily('automation')+' · QA '+byFamily('qa');
+  const seen={},dupes=jobs.filter(j=>{const k=(j.companies.display_name+'|'+j.title).toLowerCase();seen[k]=(seen[k]||0)+1;return seen[k]>1;}).length;
+  if(dupes) $('analytics').textContent += ' · Possible duplicates '+dupes;
+  const top=[...jobs].filter(j=>!j.el.hidden).sort((a,b)=>b.match.score-a.match.score).slice(0,3);
+  $('top').textContent = top.length ? 'Top visible: '+top.map(j=>j.companies.display_name+' — '+j.title+' ('+j.match.score+')').join(' · ') : '';
   $('count').textContent = visible + ' of ' + jobs.length + ' jobs · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored + ' · New 24h ' + today + ' · Applied/interview ' + applied + ' · Needs attention ' + attention;
 }
 function orderJobs() {
@@ -148,7 +157,7 @@ function orderJobs() {
   filter();
 }
 $('sort').onchange = orderJobs;
-$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = $('attention').onchange = $('salary').onchange = $('fresh').onchange = $('norisk').onchange = filter;
+$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = $('attention').onchange = $('family').onchange = $('company').onchange = $('salary').onchange = $('fresh').onchange = $('norisk').onchange = filter;
 async function loadJobs() {
   $('refresh').disabled = true;
   $('msg').textContent = 'Loading jobs…';
@@ -191,6 +200,9 @@ async function loadJobs() {
       job.el = card(job);
       return job;
     });
+    const companies=[...new Set(jobs.map(j=>j.companies.display_name))].sort();
+    $('company').replaceChildren(new Option('All companies',''),...companies.map(c=>new Option(c,c)));
+    restoreFilters();
     orderJobs();
     $('msg').textContent = '';
   } catch { if(token) $('msg').textContent = 'Unable to load jobs. Please refresh.'; }
@@ -249,3 +261,31 @@ function openSession(access, until, persist = true) {
   $('out').hidden = $('board').hidden = false;
 }
 start();
+
+$('export').onclick = () => {
+  const rows = [['Company','Title','Location','Score','Profile','Stage','Flags','URL']];
+  for (const job of jobs.filter(j=>!j.el.hidden)) rows.push([
+    job.companies.display_name, job.title, job.location||'', job.match.score,
+    job.match.profile, job.stage, (job.match.flags||[]).join('; '), job.url]);
+  const csv = rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download = 'careerpilot-jobs.csv'; a.click(); URL.revokeObjectURL(a.href);
+};
+
+const filterIds=['q','filter','profile','family','sort','threshold','region','company','salary','fresh'];
+const checkIds=['support','remote','visa','attention','norisk'];
+function saveFilters(){
+  try{const s={};for(const id of filterIds)s[id]=$(id).value;for(const id of checkIds)s[id]=$(id).checked;
+  localStorage.setItem('careerpilot.filters',JSON.stringify(s));}catch{}
+}
+function restoreFilters(){
+  try{const s=JSON.parse(localStorage.getItem('careerpilot.filters'));if(!s)return;
+  for(const id of filterIds)if(typeof s[id]==='string')$(id).value=s[id];
+  for(const id of checkIds)if(typeof s[id]==='boolean')$(id).checked=s[id];}catch{}
+}
+for(const id of [...filterIds,...checkIds]) $(id).addEventListener('change',saveFilters);
+$('q').addEventListener('input',saveFilters);
+$('reset').onclick=()=>{for(const id of filterIds)$(id).value=id==='sort'?'match':id==='threshold'||id==='fresh'?'0':'';
+  for(const id of checkIds)$(id).checked=false;saveFilters();orderJobs();};
+restoreFilters();

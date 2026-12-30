@@ -7,3 +7,10 @@
 - Discovery health panel, new-24h/applied counts, archived excluded.
 - Needs-attention follow-up list (filter, count, sort, card warning).
 - Salary, freshness and hide-risk filters.
+- Company filter and export visible jobs to CSV.
+- Filters remembered between visits, with reset button.
+- Role-family filter: DevOps, GenAI, DevOps+GenAI, Automation/SDET, QA/QE.
+- Top visible matches strip.
+- Source registry and roadmap status docs.
+- Pipeline/family analytics strip and pending-plan/email/resume docs.
+- Possible-duplicate count and migration 0002 review pack.

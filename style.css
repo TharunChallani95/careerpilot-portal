@@ -98,7 +98,7 @@ span{color:var(--accent)}
   header strong{font-size:17px}
   .theme-toggle{min-width:0;padding:8px}
   main{width:94%;margin:12px auto}
-  .filter-panel{top:58px;padding:9px;margin:8px 0 14px;border-radius:12px}.filter-panel.filters-open{position:static}.filter-panel:not(.filters-open)>.bar:first-child{flex-wrap:nowrap}.filter-panel:not(.filters-open)>.bar:first-child>:not(#q):not(.filters-toggle){display:none}.filter-panel:not(.filters-open)>.bar.tools{display:none}.filters-toggle{display:inline-flex;align-items:center;flex:0 0 auto}#q{flex:1 1 auto;min-width:0}
+  .filter-panel{top:58px;padding:9px;margin:8px 0 14px;border-radius:12px}.filter-panel.filters-open{position:static}.filter-panel:not(.filters-open)>.bar:first-child{flex-wrap:nowrap}.filter-panel:not(.filters-open)>.bar:first-child>:not(#q):not(.filters-toggle){display:none}.filter-panel:not(.filters-open)>.bar.tools{display:none}.filter-panel>.bar:first-child>.filters-toggle{display:inline-flex;align-items:center;flex:0 0 auto}.filter-panel:not(.filters-open)>.bar:first-child>#q{flex:1 1 auto;min-width:0;width:auto}
   .filter-panel .bar:first-child>*{flex:1 1 auto}
   #q{flex:1 1 100%;width:100%}
   .filter-panel .tools select{flex:1 1 calc(50% - 8px);width:calc(50% - 8px)}

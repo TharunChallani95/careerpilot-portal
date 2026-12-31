@@ -139,7 +139,31 @@ function checklistProgress(items, checkedIds) {
   const done = list.filter(item => checked.has(item.id)).length;
   return { done, total: list.length, percent: list.length ? Math.round(done * 100 / list.length) : 100, complete: list.length > 0 && done === list.length };
 }
-if (typeof module !== 'undefined' && module.exports) Object.assign(module.exports, { followUpReminder, resumeChecklist, checklistProgress });
+function formatSalary(salary) {
+  if (!salary || !Number.isFinite(salary.min) || !Number.isFinite(salary.max)) return 'Salary not detected';
+  const amount = value => {
+    const unit = value >= 10000000 ? 'Cr' : 'L';
+    const divisor = value >= 10000000 ? 10000000 : 100000;
+    return '₹' + Number((value / divisor).toFixed(1)) + unit;
+  };
+  return amount(salary.min) + '–' + amount(salary.max);
+}
+function formatExperience(experience) {
+  if (!experience || !Number.isFinite(experience.min) || !Number.isFinite(experience.max)) return 'Experience not listed';
+  return experience.min + '–' + experience.max + ' yrs';
+}
+function toggleShortlist(storage, jobId, key) {
+  const storageKey = key || 'careerpilot.shortlist.v1';
+  const id = String(jobId);
+  const stored = JSON.parse(storage.getItem(storageKey) || '[]');
+  if (!Array.isArray(stored)) throw new TypeError('Shortlist storage must contain an array');
+  const ids = [...new Set(stored.map(String))];
+  const shortlisted = !ids.includes(id);
+  const next = shortlisted ? [...ids, id] : ids.filter(value => value !== id);
+  storage.setItem(storageKey, JSON.stringify(next));
+  return { shortlisted, ids: next };
+}
+if (typeof module !== 'undefined' && module.exports) Object.assign(module.exports, { followUpReminder, resumeChecklist, checklistProgress, formatSalary, formatExperience, toggleShortlist });
 // Accept the portal's stage labels (Applied/Interviewing/…) and stamp fields.
 const _followUpReminder = followUpReminder;
 followUpReminder = function (job, state, now) {

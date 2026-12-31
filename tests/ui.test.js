@@ -1,0 +1,80 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { formatSalary, formatExperience, toggleShortlist } = require('../match.js');
+
+const root = path.join(__dirname, '..');
+const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+
+test('salary and experience badges show detected ranges and honest unknown states', () => {
+  assert.equal(formatSalary({ min: 3500000, max: 4500000 }), '₹35L–₹45L');
+  assert.equal(formatSalary({ min: 10000000, max: 12500000 }), '₹1Cr–₹1.3Cr');
+  assert.equal(formatSalary(null), 'Salary not detected');
+  assert.equal(formatExperience({ min: 5, max: 8 }), '5–8 yrs');
+  assert.equal(formatExperience(null), 'Experience not listed');
+});
+
+test('shortlist toggles persist IDs under a separate versioned key', () => {
+  const entries = new Map();
+  const storage = {
+    getItem: key => entries.get(key) || null,
+    setItem: (key, value) => entries.set(key, value)
+  };
+  assert.deepEqual(toggleShortlist(storage, 42), { shortlisted: true, ids: ['42'] });
+  assert.equal(entries.get('careerpilot.shortlist.v1'), '["42"]');
+  assert.deepEqual(toggleShortlist(storage, '42'), { shortlisted: false, ids: [] });
+  assert.equal(entries.get('careerpilot.shortlist.v1'), '[]');
+});
+
+test('shortlist storage errors are surfaced to the caller', () => {
+  const brokenStorage = { getItem: () => null, setItem: () => { throw new Error('storage blocked'); } };
+  assert.throws(() => toggleShortlist(brokenStorage, 'job-1'), /storage blocked/);
+});
+
+test('job card UI exposes bookmark state accessibly and renders score evidence as text chips', () => {
+  assert.match(app, /className = 'shortlist-toggle'/);
+  assert.match(app, /setAttribute\('aria-pressed', String\(selected\)\)/);
+  assert.ok(app.includes("? 'Remove from shortlist: ' : 'Add to shortlist: ') + job.title"));
+  assert.match(app, /chip\.textContent = reason/);
+  assert.match(app, /formatSalary\(job\.match\.salary\)/);
+  assert.match(app, /formatExperience\(job\.match\.experience\)/);
+  assert.match(app, /find\('details span'\)\.textContent = 'Saved'/);
+  assert.match(app, /Could not save your shortlist/);
+  assert.match(css, /\.shortlist-toggle\{[^}]*min-width:42px;min-height:42px/s);
+  assert.match(css, /:focus-visible\{outline:3px solid var\(--focus\)/);
+});
+
+test('theme initializes from system preference and allows a persisted override', () => {
+  assert.match(app, /window\.matchMedia\('\(prefers-color-scheme: dark\)'\)/);
+  assert.match(app, /localStorage\.getItem\('careerpilot\.theme'\)/);
+  assert.match(app, /localStorage\.setItem\('careerpilot\.theme'/);
+  assert.match(css, /:root\[data-theme="dark"\]/);
+  assert.match(css, /--surface:/);
+  assert.match(css, /--text:/);
+});
+
+test('filter panel remains sticky without creating an internal scroll area', () => {
+  assert.match(app, /className = 'filter-panel'/);
+  assert.match(css, /\.filter-panel\{position:sticky;top:64px/);
+  assert.ok(css.includes('.filter-panel{top:58px;padding:9px'));
+  assert.doesNotMatch(css, /\.filter-panel\{[^}]*overflow:\s*(auto|scroll)/s);
+  assert.match(css, /overflow-x:clip/);
+});
+
+test('filter, shortlist, and applications empty states provide relevant actions', () => {
+  assert.match(app, /Your shortlist is empty/);
+  assert.match(app, /No applications yet/);
+  assert.match(app, /No jobs match these filters/);
+  assert.match(app, /Browse all jobs/);
+  assert.match(app, /Reset filters/);
+  assert.match(app, /action\.onclick = boardView === 'all' && !jobs\.length \? \(\) => loadJobs\(\)/);
+});
+
+test('mobile cards compact while form controls preserve touch target size', () => {
+  assert.match(css, /@media\(max-width:640px\)/);
+  assert.match(css, /article\{padding:14px/);
+  assert.match(css, /button,input,select,textarea\{[^}]*min-height:42px/);
+});

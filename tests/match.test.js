@@ -21,3 +21,14 @@ assert.equal(attentionReason({stage:'Rejected',stamp:ago(30),discovered_at:ago(4
 assert.equal(attentionReason({stage:'Applied',stamp:'not-a-date',discovered_at:ago(40),match:{score:90}},now),'');
 r=assessListing({title:'Lead DevOps GenAI Engineer',location:'Chennai',description:'Docker'},skills);assert.equal(r.family,'devops-genai');
 console.log('11 match tests passed');
+const {followUpReminder,resumeChecklist,checklistProgress}=ctx;
+assert.equal(followUpReminder({stage:'Applied',stamp:now-8*86400000},{},now).due,true);
+assert.equal(followUpReminder({stage:'Applied',stamp:now-2*86400000},{},now).due,false);
+assert.equal(followUpReminder({stage:'Interviewing',stamp:now-3*86400000},{},now).urgency,'overdue');
+assert.equal(followUpReminder({stage:'Rejected',stamp:now-30*86400000},{},now),null);
+const checklist=resumeChecklist({title:'Lead SDET',company:'Acme'},{matchedSkills:['Playwright'],missingSkills:['Kubernetes']});
+assert.ok(checklist.some(i=>i.label.includes('Playwright')));
+assert.ok(checklist.some(i=>i.label.includes('Kubernetes')));
+assert.deepEqual(checklistProgress(checklist,checklist.map(i=>i.id)).complete,true);
+assert.equal(checklistProgress(checklist,[]).done,0);
+console.log('follow-up + checklist tests passed');

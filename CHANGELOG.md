@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (billu/password-login)
+## Unreleased (feat/password-recovery)
+
+- Password recovery: **Forgot password?** emails a recovery link; opening it (`type=recovery` / `PASSWORD_RECOVERY`) shows a set-new-password form that updates the password via Supabase `updateUser`, then returns to sign-in.
 - Email-and-password sign-in alongside magic links, with persistent auto-refreshing sessions and 30-day inactivity sign-out. Auth tests added.
 
 ## Previously unreleased (billu/careerpilot-upgrade)

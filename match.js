@@ -106,7 +106,7 @@ function followUpReminder(job, state, now) {
   const threshold = thresholds[status];
   if (threshold == null) return null;
   const lastRaw = (state && (state.followedUpAt || state.updatedAt)) || (job && (job.appliedAt || job.updatedAt || job.firstSeenAt));
-  const last = lastRaw ? Date.parse(lastRaw) : NaN;
+  const last = typeof lastRaw === 'number' ? lastRaw : (lastRaw ? Date.parse(lastRaw) : NaN);
   if (!Number.isFinite(last)) return { due: false, urgency: 'unknown', daysSince: null, dueInDays: null, reason: 'No follow-up date recorded yet' };
   const at = now == null ? Date.now() : (now instanceof Date ? now.getTime() : Number(now));
   const daysSince = Math.max(0, Math.floor((at - last) / 86400000));

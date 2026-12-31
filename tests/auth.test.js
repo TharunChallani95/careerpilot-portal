@@ -51,3 +51,44 @@ test('inactivity sign-out is 30 days', () => {
   assert.match(app, /INACTIVITY_MS = 30 \* 24 \* 60 \* 60 \* 1000/);
   assert.match(app, /30 days of inactivity/);
 });
+const boot = fs.readFileSync(path.join(root, 'auth-boot.js'), 'utf8');
+
+test('mobile sign-in: boot guard runs before the deferred app and never throws', () => {
+  assert.match(index, /<script src="auth-boot\.js\?v=1"><\/script>/);
+  assert.doesNotMatch(index, /<script defer src="auth-boot/);
+  assert.match(boot, /__careerpilot_probe__/);
+  assert.match(boot, /memoryStorage/);
+  assert.match(boot, /Loading sign-in/);
+  assert.match(boot, /did not load/);
+});
+
+test('mobile sign-in: password is primary and email links explain same-browser PKCE', () => {
+  assert.match(boot, /auth-help/);
+  assert.match(boot, /signing in with your password above is the most reliable/);
+  assert.match(boot, /opened in this same browser on this device/);
+  assert.match(boot, /copy the newest link and paste it into this browser/);
+  assert.match(app, /Email links only work in the browser that requested them/);
+});
+
+test('mobile sign-in: hung requests time out with guidance instead of a blank tab', () => {
+  assert.match(boot, /AbortController/);
+  assert.match(boot, /\/auth\/v1\//);
+  assert.match(boot, /15000/);
+  assert.match(boot, /The request timed out/);
+  assert.match(app, /Checking your sign-in link timed out/);
+  assert.match(app, /Signing in/);
+  assert.match(app, /Sending link/);
+  assert.match(app, /Sending recovery link/);
+});
+
+test('recovery links are recognised cross-browser and finished in the same tab', () => {
+  assert.match(app, /redirectTo: location\.origin \+ location\.pathname \+ '\?recovery=1'/);
+  assert.match(boot, /cp-password-recovery-pending/);
+  assert.match(boot, /3600000/);
+  assert.match(boot, /careerpilot\.recoveryCode/);
+  assert.match(boot, /query\.delete\('code'\)/);
+  assert.match(app, /exchangeCodeForSession\(recoveryCode\)/);
+  assert.match(app, /Checking your recovery link in this browser/);
+  assert.match(app, /Recovery link confirmed in this browser/);
+  assert.match(app, /Request a new recovery link in this browser/);
+});

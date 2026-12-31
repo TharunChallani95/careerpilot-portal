@@ -1,13 +1,13 @@
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { formatSalary, formatExperience, toggleShortlist } = require('../match.js');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const matchSource = readFileSync(new URL('../match.js', import.meta.url), 'utf8');
+const { formatSalary, formatExperience, toggleShortlist } = new Function(matchSource + '; return { formatSalary, formatExperience, toggleShortlist };')();
+const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
-const root = path.join(__dirname, '..');
-const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+
+
 
 test('salary and experience badges show detected ranges and honest unknown states', () => {
   assert.equal(formatSalary({ min: 3500000, max: 4500000 }), '₹35L–₹45L');

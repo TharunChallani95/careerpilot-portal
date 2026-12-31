@@ -640,3 +640,177 @@ restoreFilters();
   const target = document.getElementById('list');
   if (target && typeof MutationObserver === 'function') new MutationObserver(schedule).observe(target, { childList: true });
 })();
+
+/* Mobile sign-in links (2026-12-31). Password stays the primary route;
+   email links are same-browser only because their PKCE verifier lives in
+   the requesting browser's storage. auth-boot.js runs before this file,
+   guards storage, times out hung fetches and stashes recovery codes so
+   start() cannot exchange them as magic links. This block finishes the
+   recovery exchange in this tab, keeps loading states honest, and turns
+   timeouts / wrong-browser links into guidance instead of a blank page. */
+(() => {
+  const sameBrowserHelp = 'Email links only work in the browser that requested them. If your mail app opened this link inside itself, copy the newest link and paste it into the browser where you requested it, or sign in with your password above.';
+  const isTimeout = (error) => /timed out|timeout|abort/i.test(String(error?.message || error || ''));
+  const authButtons = () => ['password-sign-in', 'magic-link', 'forgot-password'].map((id) => $(id)).filter(Boolean);
+  const setAuthButtons = (disabled) => authButtons().forEach((button) => { button.disabled = disabled; });
+  const showLoginWith = (message) => {
+    passwordRecovery = false;
+    try { sessionStorage.removeItem(recoveryActiveKey); localStorage.removeItem(recoveryPendingKey); } catch { /* storage guard */ }
+    if ($('recovery')) $('recovery').hidden = true;
+    if ($('board')) $('board').hidden = true;
+    if ($('login')) $('login').hidden = false;
+    setAuthButtons(false);
+    $('msg').textContent = message;
+  };
+
+  // auth-boot.js disabled the buttons behind a loading message; we are loaded.
+  setAuthButtons(false);
+  if ($('msg')?.textContent.startsWith('Loading sign-in')) $('msg').textContent = '';
+
+  // Clearer wrong-browser / expired guidance after a failed link landing.
+  const originalClearSession = clearSession;
+  let linkFailureExplained = false;
+  clearSession = (message = '') => {
+    originalClearSession(message);
+    if (!linkFailureExplained && (authQuery.has('code') || authQuery.has('error') || authHash.has('error')) && message) {
+      linkFailureExplained = true;
+      $('msg').textContent = isTimeout(message)
+        ? 'Checking your sign-in link timed out. Check your connection and try again, or sign in with your password above.'
+        : `That sign-in link could not be completed here. It may have expired, already been used, or been opened in a different browser or app. ${sameBrowserHelp}`;
+      setAuthButtons(false);
+    }
+  };
+
+  // Loading labels on the primary and secondary actions.
+  const wrapButton = (button, busyText, handler) => {
+    if (!button || typeof handler !== 'function') return handler;
+    return async (event) => {
+      const originalText = button.textContent;
+      button.textContent = busyText;
+      button.setAttribute('aria-busy', 'true');
+      try { return await handler(event); }
+      finally { button.textContent = originalText; button.removeAttribute('aria-busy'); }
+    };
+  };
+  if ($('login')) $('login').onsubmit = wrapButton($('password-sign-in'), 'Signing in\u2026', $('login').onsubmit);
+  if ($('magic-link')) $('magic-link').onclick = wrapButton($('magic-link'), 'Sending link\u2026', $('magic-link').onclick);
+  if ($('recovery')) $('recovery').onsubmit = wrapButton(document.querySelector('#recovery button[type="submit"]'), 'Updating password\u2026', $('recovery').onsubmit);
+
+  // Recovery links now carry recovery=1, so a link opened in another
+  // browser or an in-app webview is still recognised as recovery (and can
+  // be explained) instead of being mistaken for a magic link. The reset
+  // must be finished in this same tab/browser that requested it.
+  if ($('forgot-password')) {
+    $('forgot-password').onclick = async () => {
+      const email = $('email').value.trim();
+      if (!email || !$('email').checkValidity()) { $('msg').textContent = 'Enter your email first.'; $('email').focus(); return; }
+      const button = $('forgot-password');
+      const originalText = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Sending recovery link\u2026';
+      $('msg').textContent = 'Sending a password recovery link\u2026';
+      try {
+        localStorage.setItem(recoveryPendingKey, String(Date.now()));
+        const client = authClient();
+        if (!client) throw new Error('Password recovery is unavailable right now. Sign in with your password, or reload and try again.');
+        const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '?recovery=1' });
+        if (error) throw error;
+        $('msg').textContent = 'Recovery link sent. Open the newest link in this same browser on this device to set a new password here. If your mail app opens links inside itself, copy the link and paste it into this browser instead.';
+      } catch (error) {
+        $('msg').textContent = isTimeout(error)
+          ? 'Sending the recovery link timed out. Check your connection and try again, or sign in with your password above.'
+          : (error.message || 'Could not send a recovery link. Sign in with your password, or try again.');
+      } finally {
+        button.disabled = false;
+        button.textContent = originalText;
+      }
+    };
+  }
+
+  // A magic-link landing used to hide the login form while checking, so a
+  // hung request looked like a blank page in the new tab. Keep the form
+  // visible (disabled) with a checking message, and time out to guidance.
+  if (authQuery.has('code') && !passwordRecovery) {
+    if ($('login')) $('login').hidden = false;
+    setAuthButtons(true);
+    $('msg').textContent = 'Checking your sign-in link in this browser\u2026';
+    setTimeout(() => {
+      if ($('board')?.hidden && $('msg').textContent.startsWith('Checking your sign-in link')) {
+        setAuthButtons(false);
+        $('msg').textContent = 'Checking your sign-in link timed out. Check your connection and try again, or sign in with your password above.';
+      }
+    }, 16000);
+  }
+
+  // Finish a stashed recovery exchange in this tab. exchangeCodeForSession
+  // uses the recovery PKCE verifier Supabase stored when the reset was
+  // requested in this browser; in a different browser/app there is no
+  // verifier, so explain that instead of showing a dead recovery form.
+  let recoveryCode = null;
+  let recoveryTokens = null;
+  try {
+    recoveryCode = sessionStorage.getItem('careerpilot.recoveryCode');
+    recoveryTokens = sessionStorage.getItem('careerpilot.recoveryTokens');
+    sessionStorage.removeItem('careerpilot.recoveryCode');
+    sessionStorage.removeItem('careerpilot.recoveryTokens');
+  } catch { /* storage guard */ }
+  const intendedRecovery = authQuery.get('recovery') === '1' || authQuery.get('type') === 'recovery' || authHash.get('type') === 'recovery' || recoveryPending;
+  if ((recoveryCode || recoveryTokens) && intendedRecovery) {
+    const submit = document.querySelector('#recovery button[type="submit"]');
+    if (submit) submit.disabled = true;
+    $('msg').textContent = 'Checking your recovery link in this browser\u2026';
+    (async () => {
+      try {
+        const client = authClient();
+        if (!client) throw new Error('recovery unavailable');
+        const result = recoveryCode
+          ? await client.auth.exchangeCodeForSession(recoveryCode)
+          : await client.auth.setSession(JSON.parse(recoveryTokens));
+        if (result.error || !result.data?.session) throw result.error || new Error('no recovery session');
+        passwordRecovery = true;
+        try { sessionStorage.setItem(recoveryActiveKey, '1'); } catch { /* storage guard */ }
+        showRecovery();
+        if (submit) submit.disabled = false;
+        $('msg').textContent = 'Recovery link confirmed in this browser. Set a new password below.';
+      } catch (error) {
+        if (submit) submit.disabled = false;
+        showLoginWith(isTimeout(error)
+          ? 'Checking your recovery link timed out. Check your connection, then request a new recovery link in this browser or sign in with your password above.'
+          : `That recovery link could not be completed here. It may have expired, already been used, or been opened in a different browser or app. Request a new recovery link in this browser and open the newest link here, or sign in with your password above. ${sameBrowserHelp}`);
+      }
+    })();
+  } else if (recoveryCode && !intendedRecovery) {
+    // A magic code stashed by mistake (stale recovery flag): finish it as a
+    // magic link with its own verifier rather than losing the sign-in.
+    (async () => {
+      try {
+        const verifier = localStorage.getItem('careerpilot.pkceVerifier');
+        if (!verifier) throw new Error('missing verifier');
+        const auth = await request(`${base}/auth/v1/token?grant_type=pkce`, {
+          method: 'POST',
+          headers: { apikey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ auth_code: recoveryCode, code_verifier: verifier }),
+        });
+        localStorage.removeItem('careerpilot.pkceVerifier');
+        await openSession(auth.access_token, sessionUntil(auth), 'email', auth.refresh_token || '');
+      } catch (error) {
+        showLoginWith(isTimeout(error)
+          ? 'Checking your sign-in link timed out. Check your connection and try again, or sign in with your password above.'
+          : `That sign-in link could not be completed here. ${sameBrowserHelp}`);
+      }
+    })();
+  } else if (passwordRecovery && !authQuery.has('token_hash')) {
+    // Recovery form shown with no code and no session (for example the link
+    // was opened in a different browser): do not leave a dead form.
+    setTimeout(async () => {
+      try {
+        if ($('recovery')?.hidden) return;
+        const client = authClient();
+        const { data } = client ? await client.auth.getSession() : { data: null };
+        if (!data?.session && !$('recovery')?.hidden) {
+          showLoginWith(`That recovery link could not be completed here. Request a new recovery link in this browser and open the newest link here, or sign in with your password above. ${sameBrowserHelp}`);
+        }
+      } catch { /* leave the form as it is */ }
+    }, 3000);
+  }
+})();

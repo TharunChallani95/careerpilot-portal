@@ -182,11 +182,11 @@ const SHORTLIST_KEY = 'careerpilot.shortlist.v1';
 let boardView = 'all';
 let shortlistedJobs = new Set();
 function initializePolishUI() {
-  const searchBar = $('q').closest('.bar'), toolBar = $('profile').closest('.bar');
+  const toolBar = $('profile').closest('.bar');
   const panel = document.createElement('div');
   panel.className = 'filter-panel';
-  searchBar.parentNode.insertBefore(panel, searchBar);
-  panel.append(searchBar, toolBar); const filtersToggle=document.createElement('button'); filtersToggle.id='filters-toggle'; filtersToggle.type='button'; filtersToggle.className='secondary filters-toggle'; filtersToggle.textContent='Filters'; filtersToggle.setAttribute('aria-expanded','false'); filtersToggle.setAttribute('aria-controls','filter-tools'); toolBar.id='filter-tools'; $('q').after(filtersToggle); filtersToggle.onclick=()=>{const open=panel.classList.toggle('filters-open'); filtersToggle.setAttribute('aria-expanded',String(open));};
+  toolBar.parentNode.insertBefore(panel, toolBar);
+  panel.append(toolBar); const filtersToggle=document.createElement('button'); filtersToggle.id='filters-toggle'; filtersToggle.type='button'; filtersToggle.className='secondary filters-toggle'; filtersToggle.textContent='Filters'; filtersToggle.setAttribute('aria-expanded','false'); filtersToggle.setAttribute('aria-controls','filter-tools'); toolBar.id='filter-tools'; $('q').after(filtersToggle); filtersToggle.onclick=()=>{const open=panel.classList.toggle('filters-open'); filtersToggle.setAttribute('aria-expanded',String(open));};
 
   const theme = document.createElement('button');
   theme.id = 'theme-toggle';

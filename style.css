@@ -116,3 +116,4 @@ span{color:var(--accent)}
   .reason-chip{font-size:12px;padding:4px 8px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+.owner-panel{margin:14px 0}.owner-panel>summary{cursor:pointer;padding:6px 0}#board .owner-panel .filters-toggle{display:none}#board .owner-panel .filter-panel{margin:0;padding:0;border:0;background:transparent}#board .owner-panel .filter-panel>.bar.tools{display:flex}

@@ -78,3 +78,11 @@ test('mobile cards compact while form controls preserve touch target size', () =
   assert.match(css, /article\{padding:14px/);
   assert.match(css, /button,input,select,textarea\{[^}]*min-height:42px/);
 });
+
+test('owner view shows jobs before collapsed presets and insights', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(html.indexOf('id="list"') < html.indexOf('Presets &amp; filters'));
+  assert.ok(html.indexOf('Presets &amp; filters') < html.indexOf('<summary>Insights</summary>'));
+  assert.doesNotMatch(html, /<details class="panel owner-panel" open>/);
+  assert.match(app, /panel\.append\(toolBar\)/);
+});

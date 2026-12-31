@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const SESSION_KEY = 'careerpilot.session', ACTIVITY_KEY = 'careerpilot.last-activity';
 const INACTIVITY_MS = 30 * 24 * 60 * 60 * 1000; // sign out after 30 days without activity
-let supabaseClient = null, clearingSession = false, lastActivityWrite = 0, passwordRecovery = new URLSearchParams(location.hash.replace(/^#/, '')).get('type') === 'recovery' || new URLSearchParams(location.search).get('type') === 'recovery';
+const authHash = new URLSearchParams(location.hash.replace(/^#/, '')); const authQuery = new URLSearchParams(location.search); const recoveryPendingKey = 'cp-password-recovery-pending'; const recoveryActiveKey = 'cp-password-recovery-active'; const recoveryPending = Date.now() - Number(localStorage.getItem(recoveryPendingKey) || 0) < 3600000; const recoveryError = authHash.get('error_description') || authQuery.get('error_description') || ''; let supabaseClient = null, clearingSession = false, lastActivityWrite = 0, passwordRecovery = !recoveryError && (authHash.get('type') === 'recovery' || authQuery.get('type') === 'recovery' || authQuery.get('recovery') === '1' || (authQuery.has('code') && recoveryPending) || sessionStorage.getItem(recoveryActiveKey) === '1'); if (passwordRecovery) sessionStorage.setItem(recoveryActiveKey, '1'); if (recoveryError) { sessionStorage.removeItem(recoveryActiveKey); localStorage.removeItem(recoveryPendingKey); }
 function sessionUntil(session) { return session.expires_at ? session.expires_at * 1000 : Date.now() + 3600 * 1000; }
 function touchActivity(force = false) {
   const now = Date.now();
@@ -20,7 +20,7 @@ function authClient() {
     auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: 'careerpilot.auth' }
   });
   supabaseClient.auth.onAuthStateChange((event, session) => {
-    if (event === 'PASSWORD_RECOVERY') { passwordRecovery = true; showRecovery(); return; }
+    if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && passwordRecovery)) { passwordRecovery = true; showRecovery(); return; }
     if (session?.access_token && session.access_token !== token) openSession(session.access_token, sessionUntil(session), true, session.refresh_token);
     else if (event === 'SIGNED_OUT' && token && !clearingSession) clearSession('You have been signed out.');
   });
@@ -57,7 +57,7 @@ class RequestError extends Error {
     this.status = status;
   }
 }
-function clearSession(message) {  passwordRecovery = false;
+function clearSession(message) {  passwordRecovery = false; sessionStorage.removeItem(recoveryActiveKey); localStorage.removeItem(recoveryPendingKey);
   if (clearingSession) return;
   clearingSession = true;
   clearTimeout(timer);
@@ -115,7 +115,7 @@ $('forgot-password').onclick = async () => {
   $('forgot-password').disabled = true;
   $('msg').textContent = 'Sending a password recovery link…';
   try {
-    const { error } = await authClient().auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    const { error } = await (localStorage.setItem(recoveryPendingKey, String(Date.now())), authClient().auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
     if (error) throw error;
     $('msg').textContent = 'If that email has an account, a password recovery link is on its way. Open it to set a new password.';
   } catch (error) { $('msg').textContent = error.message || 'Could not send a recovery link. Try again.'; }
@@ -132,7 +132,7 @@ $('recovery').onsubmit = async e => {
     const { data, error } = await authClient().auth.updateUser({ password });
     if (error) throw error;
     if (data?.user?.email) $('email').value = data.user.email;
-    passwordRecovery = false;
+    passwordRecovery = false; sessionStorage.removeItem(recoveryActiveKey); localStorage.removeItem(recoveryPendingKey);
     $('new-password').value = ''; $('confirm-password').value = '';
     history.replaceState(null, '', location.pathname + location.search);
     await clearSession('Password updated. Sign in with your new password.');
@@ -319,12 +319,12 @@ async function loadJobs() {
   finally { $('refresh').disabled = false; }
 }
 $('refresh').onclick = loadJobs;
-async function restoreSession() {
+async function restoreSession() { if (recoveryError) { clearSession('Recovery link expired or invalid. Request a new password link.'); return false; }
   if (inactiveTooLong()) { clearSession('Signed out after 30 days of inactivity. Sign in again.'); return false; }
   const client = authClient();
   let session = null;
   if (client) {
-    try { const { data } = await client.auth.getSession(); session = data.session; } catch {}
+    try { if (passwordRecovery && authQuery.get('token_hash')) await client.auth.verifyOtp({ type: 'recovery', token_hash: authQuery.get('token_hash') }); const { data } = await client.auth.getSession(); session = data.session; } catch {}
   }
   if (!session) {
     let saved;

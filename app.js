@@ -1,5 +1,44 @@
 'use strict';
 const $ = id => document.getElementById(id);
+const SESSION_KEY = 'careerpilot.session', ACTIVITY_KEY = 'careerpilot.last-activity';
+const INACTIVITY_MS = 30 * 24 * 60 * 60 * 1000; // sign out after 30 days without activity
+let supabaseClient = null, clearingSession = false, lastActivityWrite = 0;
+function sessionUntil(session) { return session.expires_at ? session.expires_at * 1000 : Date.now() + 3600 * 1000; }
+function touchActivity(force = false) {
+  const now = Date.now();
+  if (!force && now - lastActivityWrite < 60000) return;
+  lastActivityWrite = now;
+  try { localStorage.setItem(ACTIVITY_KEY, String(now)); } catch {}
+}
+function inactiveTooLong() {
+  try { const last = Number(localStorage.getItem(ACTIVITY_KEY)); return last > 0 && Date.now() - last > INACTIVITY_MS; } catch { return false; }
+}
+function authClient() {
+  if (supabaseClient) return supabaseClient;
+  if (!window.supabase?.createClient) return null;
+  supabaseClient = window.supabase.createClient(base, apikey, {
+    auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: 'careerpilot.auth' }
+  });
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (session?.access_token && session.access_token !== token) openSession(session.access_token, sessionUntil(session), true, session.refresh_token);
+    else if (event === 'SIGNED_OUT' && token && !clearingSession) clearSession('You have been signed out.');
+  });
+  return supabaseClient;
+}
+async function refreshStoredSession() {
+  const client = authClient();
+  if (!client) return false;
+  try {
+    const { data, error } = await client.auth.refreshSession();
+    if (error || !data.session) return false;
+    openSession(data.session.access_token, sessionUntil(data.session), true, data.session.refresh_token);
+    return true;
+  } catch { return false; }
+}
+for (const event of ['pointerdown', 'keydown']) addEventListener(event, () => { if (token) touchActivity(); }, { passive: true });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && token && inactiveTooLong()) clearSession('Signed out after 30 days of inactivity. Sign in again.');
+});
 const base = 'https://kzvwiojrsxngzayguglt.supabase.co';
 const apikey = 'sb_publishable__Av0jxL4xsyya1oCLUfwvw_MlYH__ej';
 const stages = ['New','Saved','Applied','Interviewed','Rejected','Archived'];
@@ -18,9 +57,14 @@ class RequestError extends Error {
   }
 }
 function clearSession(message) {
+  if (clearingSession) return;
+  clearingSession = true;
   clearTimeout(timer);
-  try { sessionStorage.removeItem('careerpilot.session'); }
-  catch { message = 'Browser storage is unavailable. Allow site storage and reload.'; }
+  try {
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(ACTIVITY_KEY);
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch { message = 'Browser storage is unavailable. Allow site storage and reload.'; }
   token = null;
   jobs = [];
   $('list').replaceChildren();
@@ -28,22 +72,47 @@ function clearSession(message) {
   $('board').hidden = $('out').hidden = true;
   $('login').hidden = false;
   $('msg').textContent = message;
+  const client = supabaseClient;
+  if (client) client.auth.signOut({ scope: 'local' }).catch(() => {}).finally(() => { clearingSession = false; });
+  else clearingSession = false;
 }
-async function request(path, body) {
+async function request(path, body, retry = true) {
   const headers = {apikey, 'Content-Type':'application/json'};
   if (token) headers.Authorization = 'Bearer ' + token;
   const response = await fetch(base + path, {
     method:body ? 'POST':'GET', headers, body:JSON.stringify(body), cache:'no-store',redirect:'error'
   });
+  if (response.status === 401 && token && retry && !path.includes('/logout') && await refreshStoredSession()) return request(path, body, false);
   if (response.status === 401 && token) clearSession('Session expired. Sign in again.');
   if (!response.ok) throw new RequestError(response.status);
   return response.status === 204 ? null : response.json();
 }
 const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+async function passwordSignIn(button) {
+  const password = $('password').value;
+  if (!password) { $('msg').textContent = 'Enter your password, or use “Email me a sign-in link”.'; $('password').focus(); return; }
+  const client = authClient();
+  if (!client) { $('msg').textContent = 'Password sign-in is unavailable right now. Use the sign-in link instead.'; return; }
+  button.disabled = true; $('magic-link').disabled = true;
+  $('msg').textContent = 'Signing in…';
+  try {
+    const { data, error } = await client.auth.signInWithPassword({ email: $('email').value.trim(), password });
+    if (error || !data.session) throw error || new Error('No session returned');
+    $('password').value = '';
+    touchActivity(true);
+    openSession(data.session.access_token, sessionUntil(data.session), true, data.session.refresh_token);
+    $('msg').textContent = '';
+    try { await loadJobs(); } catch { $('msg').textContent = 'Signed in, but jobs could not be loaded. Try Refresh.'; }
+  } catch {
+    $('password').value = '';
+    $('msg').textContent = 'Sign-in failed. Check your email and password, or use a sign-in link.';
+  } finally { button.disabled = false; $('magic-link').disabled = false; }
+}
 $('login').onsubmit = async e => {
   e.preventDefault();
+  if (e.submitter?.id !== 'magic-link') return passwordSignIn(e.submitter || $('password-sign-in'));
   const button = e.submitter || $('login').querySelector('button');
-  button.disabled = true;
+  button.disabled = true; $('password-sign-in').disabled = true;
   try {
     for (const storage of [localStorage,sessionStorage]) {
       const key = 'careerpilot.probe.' + crypto.randomUUID();
@@ -66,10 +135,11 @@ $('login').onsubmit = async e => {
       ? 'Too many sign-in emails were requested. Wait before trying again.'
       : 'Could not send a link. Check your registered email and try again later.';
   }
-  finally { button.disabled = false; }
+  finally { button.disabled = false; $('password-sign-in').disabled = false; }
 };
-$('out').onclick = () => {
-  request('/auth/v1/logout?scope=local',{}).catch(()=>{});
+$('out').onclick = async () => {
+  const client = authClient();
+  try { if (client) await client.auth.signOut({ scope: 'local' }); else await request('/auth/v1/logout?scope=local', {}); } catch {}
   clearSession('Signed out on this page.');
 };
 function options(select) {
@@ -218,21 +288,34 @@ async function loadJobs() {
 }
 $('refresh').onclick = loadJobs;
 async function restoreSession() {
-  let saved;
+  if (inactiveTooLong()) { clearSession('Signed out after 30 days of inactivity. Sign in again.'); return false; }
+  const client = authClient();
+  let session = null;
+  if (client) {
+    try { const { data } = await client.auth.getSession(); session = data.session; } catch {}
+  }
+  if (!session) {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY) || 'null'); }
+    catch { saved = null; }
+    if (saved?.access && saved.until > Date.now()) {
+      session = { access_token: saved.access, refresh_token: saved.refresh, expires_at: Math.floor(saved.until / 1000) };
+    } else if (client && saved?.access && saved.refresh) {
+      try {
+        const { data, error } = await client.auth.setSession({ access_token: saved.access, refresh_token: saved.refresh });
+        if (!error) session = data.session;
+      } catch {}
+    }
+  }
+  if (!session?.access_token) return false;
+  token = session.access_token;
   try {
-    saved = JSON.parse(sessionStorage.getItem('careerpilot.session'));
-  } catch {
-    clearSession('Session unavailable. Sign in again.');
-    return false;
-  }
-  if (saved && typeof saved.access === 'string' && saved.access &&
-      Number.isFinite(saved.until) && saved.until > Date.now()) {
-    openSession(saved.access, saved.until, false);
     await loadJobs();
-    return Boolean(token);
+    openSession(session.access_token, sessionUntil(session), true, session.refresh_token);
+  } catch {
+    if (token === session.access_token) clearSession('Session expired. Sign in again.');
   }
-  if (saved) clearSession('Session expired. Sign in again.');
-  return false;
+  return Boolean(token);
 }
 async function start() {
   if (!code && !failed) return restoreSession();
@@ -251,7 +334,10 @@ async function start() {
     if (localStorage.getItem('careerpilot.pkce') === verifier) {
       localStorage.removeItem('careerpilot.pkce');
     }
-    openSession(auth.access_token, Date.now()+auth.expires_in*1000);
+    touchActivity(true);
+    openSession(auth.access_token, Date.now() + auth.expires_in * 1000, true, auth.refresh_token);
+    const client = authClient();
+    if (client && auth.refresh_token) { try { await client.auth.setSession({ access_token: auth.access_token, refresh_token: auth.refresh_token }); } catch {} }
     await loadJobs();
   } catch (error) {
     if (await restoreSession()) return;
@@ -261,10 +347,26 @@ async function start() {
     clearSession(message);
   }
 }
-function openSession(access, until, persist = true) {
-  if (persist) sessionStorage.setItem('careerpilot.session', JSON.stringify({access,until}));
+function openSession(access, until, persist = true, refresh = null) {
+  if (persist) {
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ access, refresh, until }));
+      sessionStorage.removeItem(SESSION_KEY);
+      if (!localStorage.getItem(ACTIVITY_KEY)) touchActivity(true);
+    } catch {}
+  }
   token = access;
-  timer = setTimeout(()=>clearSession('Session expired. Sign in again.'),Math.max(0,until-Date.now()));
+  clearTimeout(timer);
+  let last = Date.now();
+  try { last = Number(localStorage.getItem(ACTIVITY_KEY)) || last; } catch {}
+  const deadline = Math.min(until + 60000, last + INACTIVITY_MS);
+  timer = setTimeout(async () => {
+    if (token !== access) return;
+    if (inactiveTooLong()) return clearSession('Signed out after 30 days of inactivity. Sign in again.');
+    if (Date.now() > until) {
+      if (!(await refreshStoredSession())) clearSession('Session expired. Sign in again.');
+    } else openSession(access, until, false, refresh);
+  }, Math.max(0, Math.min(deadline - Date.now(), 24 * 60 * 60 * 1000)));
   $('login').hidden = true;
   $('out').hidden = $('board').hidden = false;
 }

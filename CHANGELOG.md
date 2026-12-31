@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased (billu/careerpilot-upgrade)
+## Unreleased (billu/password-login)
+- Email-and-password sign-in alongside magic links, with persistent auto-refreshing sessions and 30-day inactivity sign-out. Auth tests added.
+
+## Previously unreleased (billu/careerpilot-upgrade)
 - Dual India/International queues with DevOps+GenAI-led scoring.
 - ₹40L floor flag/cap, experience/notice/contract/shift/tool-risk flags.
 - Profile filter and dashboard counts. Match tests added.

@@ -431,3 +431,61 @@ $('q').addEventListener('input',saveFilters);
 $('reset').onclick=()=>{for(const id of filterIds)$(id).value=id==='sort'?'match':id==='threshold'||id==='fresh'?'0':'';
   for(const id of checkIds)$(id).checked=false;saveFilters();orderJobs();};
 restoreFilters();
+
+// Follow-up reminders + résumé tailoring checklist (manual only; never auto-applies).
+(function initFollowUpAndChecklist() {
+  if (typeof document === 'undefined' || typeof resumeChecklist !== 'function') return;
+  const CHECK_KEY = 'careerpilot.checklist.v1', FOLLOW_KEY = 'careerpilot.followup.v1';
+  const read = key => { try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch { return {}; } };
+  const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function cardInfo(card) {
+    const title = (card.querySelector('h3') || {}).textContent || 'Role';
+    const meta = (card.querySelector('p') || {}).textContent || '';
+    const company = meta.split(/[·|•]/)[0].trim() || 'Company';
+    const status = (card.querySelector('select') || {}).value || 'new';
+    return { title: title.trim(), company, status, key: (title.trim() + '|' + company).toLowerCase() };
+  }
+  function enhance() {
+    const list = document.getElementById('list');
+    if (!list) return;
+    const checks = read(CHECK_KEY), follows = read(FOLLOW_KEY);
+    const due = [];
+    list.querySelectorAll('.card, article').forEach(card => {
+      if (card.dataset.cpEnhanced) return;
+      const info = cardInfo(card);
+      const reminder = typeof followUpReminder === 'function' ? followUpReminder(info, { status: info.status, followedUpAt: follows[info.key] }, Date.now()) : null;
+      if (reminder && (reminder.due || reminder.urgency === 'due-soon')) due.push(info.title + ' — ' + reminder.reason);
+      const items = resumeChecklist(info, {});
+      const saved = Array.isArray(checks[info.key]) ? checks[info.key] : [];
+      const progress = checklistProgress(items, saved);
+      const box = document.createElement('div');
+      box.className = 'resume-checklist';
+      box.innerHTML = '<h4>Résumé tailoring checklist <span data-progress>(' + progress.done + '/' + progress.total + ')</span></h4>' +
+        (reminder ? '<p class="follow-up-reminder" role="status">⏰ ' + esc(reminder.reason) + ' <button type="button" data-followed-up>Mark followed up today</button></p>' : '') +
+        items.map(item => '<label style="display:block"><input type="checkbox" data-check="' + esc(item.id) + '"' + (saved.includes(item.id) ? ' checked' : '') + '> ' + esc(item.label) + '</label>').join('');
+      box.addEventListener('change', event => {
+        const id = event.target && event.target.dataset && event.target.dataset.check;
+        if (!id) return;
+        const current = read(CHECK_KEY);
+        const set = new Set(Array.isArray(current[info.key]) ? current[info.key] : []);
+        event.target.checked ? set.add(id) : set.delete(id);
+        current[info.key] = [...set]; write(CHECK_KEY, current);
+        const p = checklistProgress(items, current[info.key]);
+        const label = box.querySelector('[data-progress]'); if (label) label.textContent = '(' + p.done + '/' + p.total + (p.complete ? ' ✓' : '') + ')';
+      });
+      const btn = box.querySelector('[data-followed-up]');
+      if (btn) btn.addEventListener('click', () => { const current = read(FOLLOW_KEY); current[info.key] = new Date().toISOString(); write(FOLLOW_KEY, current); btn.textContent = 'Followed up today ✓'; btn.disabled = true; });
+      card.dataset.cpEnhanced = '1';
+      card.appendChild(box);
+    });
+    let summary = document.getElementById('reminders');
+    if (!summary) { summary = document.createElement('section'); summary.id = 'reminders'; summary.className = 'card'; list.parentNode.insertBefore(summary, list); }
+    summary.innerHTML = '<h2>Follow-up reminders</h2>' + (due.length ? '<ul>' + due.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<p>No follow-ups due. Applied roles remind after 7 days, interviews after 3.</p>');
+  }
+  let queued = false;
+  const schedule = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; enhance(); }, 50); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedule); else schedule();
+  const target = document.getElementById('list');
+  if (target && typeof MutationObserver === 'function') new MutationObserver(schedule).observe(target, { childList: true });
+})();

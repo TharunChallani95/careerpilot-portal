@@ -59,7 +59,7 @@ test('theme initializes from system preference and allows a persisted override',
 test('filter panel remains sticky without creating an internal scroll area', () => {
   assert.match(app, /className = 'filter-panel'/);
   assert.match(css, /\.filter-panel\{position:sticky;top:64px/);
-  assert.ok(css.includes('.filter-panel{top:58px;padding:9px'));
+  assert.ok(css.includes('.filter-panel{top:58px;padding:9px')); assert.ok(css.includes('.filter-panel:not(.filters-open)>.bar.tools{display:none}')); assert.ok(css.includes('.filter-panel.filters-open{position:static}')); assert.ok(css.includes('.filters-toggle{display:none}'));
   assert.doesNotMatch(css, /\.filter-panel\{[^}]*overflow:\s*(auto|scroll)/s);
   assert.match(css, /overflow-x:clip/);
 });

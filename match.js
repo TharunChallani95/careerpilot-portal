@@ -140,3 +140,11 @@ function checklistProgress(items, checkedIds) {
   return { done, total: list.length, percent: list.length ? Math.round(done * 100 / list.length) : 100, complete: list.length > 0 && done === list.length };
 }
 if (typeof module !== 'undefined' && module.exports) Object.assign(module.exports, { followUpReminder, resumeChecklist, checklistProgress });
+// Accept the portal's stage labels (Applied/Interviewing/…) and stamp fields.
+const _followUpReminder = followUpReminder;
+followUpReminder = function (job, state, now) {
+  const raw = String((state && (state.status || state.stage)) || (job && job.stage) || 'new').toLowerCase();
+  const map = { interviewing: 'interview', interview: 'interview', applied: 'applied', shortlisted: 'shortlisted', saved: 'saved', rejected: 'rejected', offer: 'offer' };
+  return _followUpReminder(job, Object.assign({}, state, { status: map[raw] || raw, followedUpAt: (state && state.followedUpAt) || (job && (job.stamp || job.discovered_at)) }), now);
+};
+if (typeof module !== 'undefined' && module.exports) module.exports.followUpReminder = followUpReminder;

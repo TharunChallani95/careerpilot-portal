@@ -28,6 +28,23 @@ test('the Supabase session persists and auto-refreshes', () => {
   assert.match(index, /script-src 'self' https:\/\/cdn\.jsdelivr\.net/);
 });
 
+test('password recovery links show a set-new-password form', () => {
+  assert.match(index, /id="recovery" hidden/);
+  assert.match(index, /id="new-password"[^>]*autocomplete="new-password"/);
+  assert.match(index, /id="confirm-password"/);
+  assert.match(index, /Set new password/);
+  assert.match(app, /get\('type'\) === 'recovery'/);
+  assert.match(app, /PASSWORD_RECOVERY/);
+  assert.match(app, /if \(passwordRecovery\) \{ showRecovery\(\); return; \}/);
+});
+
+test('setting a new password updates the user then returns to sign-in', () => {
+  assert.match(app, /auth\.updateUser\(\{ password \}\)/);
+  assert.match(app, /Password updated\. Sign in with your new password\./);
+  assert.match(index, /id="forgot-password"/);
+  assert.match(app, /resetPasswordForEmail\(email, \{ redirectTo:/);
+});
+
 test('inactivity sign-out is 30 days', () => {
   assert.match(app, /INACTIVITY_MS = 30 \* 24 \* 60 \* 60 \* 1000/);
   assert.match(app, /30 days of inactivity/);

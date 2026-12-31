@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const SESSION_KEY = 'careerpilot.session', ACTIVITY_KEY = 'careerpilot.last-activity';
 const INACTIVITY_MS = 30 * 24 * 60 * 60 * 1000; // sign out after 30 days without activity
-let supabaseClient = null, clearingSession = false, lastActivityWrite = 0;
+let supabaseClient = null, clearingSession = false, lastActivityWrite = 0, passwordRecovery = new URLSearchParams(location.hash.replace(/^#/, '')).get('type') === 'recovery' || new URLSearchParams(location.search).get('type') === 'recovery';
 function sessionUntil(session) { return session.expires_at ? session.expires_at * 1000 : Date.now() + 3600 * 1000; }
 function touchActivity(force = false) {
   const now = Date.now();
@@ -20,6 +20,7 @@ function authClient() {
     auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: 'careerpilot.auth' }
   });
   supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') { passwordRecovery = true; showRecovery(); return; }
     if (session?.access_token && session.access_token !== token) openSession(session.access_token, sessionUntil(session), true, session.refresh_token);
     else if (event === 'SIGNED_OUT' && token && !clearingSession) clearSession('You have been signed out.');
   });
@@ -56,7 +57,7 @@ class RequestError extends Error {
     this.status = status;
   }
 }
-function clearSession(message) {
+function clearSession(message) {  passwordRecovery = false;
   if (clearingSession) return;
   clearingSession = true;
   clearTimeout(timer);
@@ -70,7 +71,7 @@ function clearSession(message) {
   $('list').replaceChildren();
   $('skills').textContent = ''; $('health').textContent = ''; $('top').textContent='';
   $('board').hidden = $('out').hidden = true;
-  $('login').hidden = false;
+  $('login').hidden = false; $('recovery').hidden = true;
   $('msg').textContent = message;
   const client = supabaseClient;
   if (client) client.auth.signOut({ scope: 'local' }).catch(() => {}).finally(() => { clearingSession = false; });
@@ -108,6 +109,37 @@ async function passwordSignIn(button) {
     $('msg').textContent = 'Sign-in failed. Check your email and password, or use a sign-in link.';
   } finally { button.disabled = false; $('magic-link').disabled = false; }
 }
+$('forgot-password').onclick = async () => {
+  const email = $('email').value.trim();
+  if (!email) { $('msg').textContent = 'Enter your email above, then choose Forgot password.'; $('email').focus(); return; }
+  $('forgot-password').disabled = true;
+  $('msg').textContent = 'Sending a password recovery link…';
+  try {
+    const { error } = await authClient().auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    if (error) throw error;
+    $('msg').textContent = 'If that email has an account, a password recovery link is on its way. Open it to set a new password.';
+  } catch (error) { $('msg').textContent = error.message || 'Could not send a recovery link. Try again.'; }
+  finally { $('forgot-password').disabled = false; }
+};
+$('recovery').onsubmit = async e => {
+  e.preventDefault();
+  const password = $('new-password').value;
+  if (password.length < 8) { $('recovery-msg').textContent = 'Use at least 8 characters.'; return; }
+  if (password !== $('confirm-password').value) { $('recovery-msg').textContent = 'The passwords do not match.'; return; }
+  $('recovery-submit').disabled = true;
+  $('recovery-msg').textContent = 'Updating your password…';
+  try {
+    const { data, error } = await authClient().auth.updateUser({ password });
+    if (error) throw error;
+    if (data?.user?.email) $('email').value = data.user.email;
+    passwordRecovery = false;
+    $('new-password').value = ''; $('confirm-password').value = '';
+    history.replaceState(null, '', location.pathname + location.search);
+    await clearSession('Password updated. Sign in with your new password.');
+  } catch (error) { $('recovery-msg').textContent = error.message || 'Could not update your password. Request a new recovery link and try again.'; }
+  finally { $('recovery-submit').disabled = false; }
+};
+if (passwordRecovery) showRecovery();
 $('login').onsubmit = async e => {
   e.preventDefault();
   if (e.submitter?.id !== 'magic-link') return passwordSignIn(e.submitter || $('password-sign-in'));
@@ -347,7 +379,7 @@ async function start() {
     clearSession(message);
   }
 }
-function openSession(access, until, persist = true, refresh = null) {
+function showRecovery() { $('login').hidden = true; $('board').hidden = true; $('out').hidden = true; $('recovery').hidden = false; $('new-password').focus(); } function openSession(access, until, persist = true, refresh = null) { if (passwordRecovery) { showRecovery(); return; }
   if (persist) {
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify({ access, refresh, until }));

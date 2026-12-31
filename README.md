@@ -16,7 +16,7 @@ See `docs/upgrade-plan.md` and `docs/product-spec.md`.
 
 ## Authentication
 
-Sign in with email and password (Supabase `signInWithPassword`) or with a magic link. Magic links keep `create_user: false`, so only already-registered emails can sign in; a password must first be set for the existing Supabase user. Sessions persist across visits with `autoRefreshToken`, `persistSession` and `detectSessionInUrl` enabled, and the app signs out after 30 days without activity.
+Sign in with email and password (Supabase `signInWithPassword`) or with a magic link. If you forget your password, choose **Forgot password?** to email yourself a recovery link; opening it (`type=recovery`) shows a set-new-password form, and after updating you sign in with the new password. Magic links keep `create_user: false`, so only already-registered emails can sign in; a password must first be set for the existing Supabase user. Sessions persist across visits with `autoRefreshToken`, `persistSession` and `detectSessionInUrl` enabled, and the app signs out after 30 days without activity.
 
 ## Security notes
 

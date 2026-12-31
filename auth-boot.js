@@ -53,11 +53,13 @@
   // Keep a recovery code out of the magic-link exchange (see header). The
   // recovery intent stays in the URL as recovery=1 so app.js shows the
   // recovery form in this tab, and the code is handed over via sessionStorage.
+  // recoveryPendingKey in app.js is 'cp-password-recovery-pending' and only
+  // counts for one hour, so a stale flag cannot hijack a magic link.
   try {
     const query = new URLSearchParams(location.search);
     const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
     let recoveryPending = false;
-    try { recoveryPending = Boolean(localStorage.getItem('careerpilot.recoveryPending')); } catch { /* storage shim above */ }
+    try { recoveryPending = Date.now() - Number(localStorage.getItem('cp-password-recovery-pending') || 0) < 3600000; } catch { /* storage shim above */ }
     const isRecovery = query.get('recovery') === '1' || query.get('type') === 'recovery' || hash.get('type') === 'recovery' || (recoveryPending && query.has('code'));
     if (isRecovery && query.has('code')) {
       try { sessionStorage.setItem('careerpilot.recoveryCode', query.get('code')); } catch { /* app.js will show same-browser guidance */ }

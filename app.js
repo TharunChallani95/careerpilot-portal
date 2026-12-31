@@ -178,16 +178,145 @@ function options(select) {
   for (const stage of stages) select.add(new Option(stage,stage));
 }
 options($('filter'));
+const SHORTLIST_KEY = 'careerpilot.shortlist.v1';
+let boardView = 'all';
+let shortlistedJobs = new Set();
+function initializePolishUI() {
+  const searchBar = $('q').closest('.bar'), toolBar = $('profile').closest('.bar');
+  const panel = document.createElement('div');
+  panel.className = 'filter-panel';
+  searchBar.parentNode.insertBefore(panel, searchBar);
+  panel.append(searchBar, toolBar);
+
+  const theme = document.createElement('button');
+  theme.id = 'theme-toggle';
+  theme.type = 'button';
+  theme.className = 'theme-toggle';
+  theme.setAttribute('aria-pressed', 'false');
+  document.querySelector('header').append(theme);
+
+  const shortlistView = document.createElement('button');
+  shortlistView.id = 'view-shortlist';
+  shortlistView.type = 'button';
+  shortlistView.className = 'secondary view-button';
+  shortlistView.textContent = 'Shortlist';
+  shortlistView.setAttribute('aria-pressed', 'false');
+  const applicationsView = document.createElement('button');
+  applicationsView.id = 'view-applications';
+  applicationsView.type = 'button';
+  applicationsView.className = 'secondary view-button';
+  applicationsView.textContent = 'Applications';
+  applicationsView.setAttribute('aria-pressed', 'false');
+  searchBar.append(shortlistView, applicationsView);
+
+  const empty = document.createElement('section');
+  empty.id = 'empty';
+  empty.className = 'empty-state';
+  empty.hidden = true;
+  empty.setAttribute('aria-live', 'polite');
+  empty.innerHTML = '<div class="empty-mark" aria-hidden="true">↗</div><h2></h2><p></p><button type="button"></button>';
+  $('list').before(empty);
+  const status = document.createElement('p');
+  status.id = 'shortlist-status';
+  status.className = 'visually-hidden';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  panel.after(status);
+
+  shortlistView.onclick = () => setBoardView(boardView === 'shortlist' ? 'all' : 'shortlist');
+  applicationsView.onclick = () => setBoardView(boardView === 'applications' ? 'all' : 'applications');
+  empty.querySelector('button').onclick = () => $('reset').click();
+
+  const preference = window.matchMedia('(prefers-color-scheme: dark)');
+  const applyTheme = dark => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    theme.textContent = dark ? 'Light theme' : 'Dark theme';
+    theme.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    theme.setAttribute('aria-pressed', String(dark));
+  };
+  let savedTheme = '';
+  try { savedTheme = localStorage.getItem('careerpilot.theme') || ''; } catch {}
+  applyTheme(savedTheme ? savedTheme === 'dark' : preference.matches);
+  theme.onclick = () => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    applyTheme(dark);
+    try { localStorage.setItem('careerpilot.theme', dark ? 'dark' : 'light'); }
+    catch { $('msg').textContent = 'Theme changed for this visit, but browser storage is unavailable.'; }
+  };
+  preference.addEventListener('change', event => {
+    try { if (!localStorage.getItem('careerpilot.theme')) applyTheme(event.matches); } catch { applyTheme(event.matches); }
+  });
+  try {
+    const stored = JSON.parse(localStorage.getItem(SHORTLIST_KEY) || '[]');
+    if (Array.isArray(stored)) shortlistedJobs = new Set(stored.map(String));
+  } catch { shortlistedJobs = new Set(); }
+}
+function setBoardView(view) {
+  boardView = view;
+  $('view-shortlist').setAttribute('aria-pressed', String(view === 'shortlist'));
+  $('view-applications').setAttribute('aria-pressed', String(view === 'applications'));
+  filter();
+}
+initializePolishUI();
+function renderReasons(container, job) {
+  container.replaceChildren();
+  for (const reason of (job.match.reason || '').split(' · ').filter(Boolean)) {
+    const chip = document.createElement('span');
+    chip.className = 'reason-chip';
+    chip.textContent = reason;
+    container.append(chip);
+  }
+  if (job.attention) {
+    const chip = document.createElement('span');
+    chip.className = 'reason-chip attention-chip';
+    chip.textContent = 'Needs attention: ' + job.attention;
+    container.append(chip);
+  }
+}
+function updateShortlistButton(button, job) {
+  const selected = shortlistedJobs.has(String(job.id));
+  button.textContent = selected ? '★' : '☆';
+  button.setAttribute('aria-pressed', String(selected));
+  button.setAttribute('aria-label', (selected ? 'Remove from shortlist: ' : 'Add to shortlist: ') + job.title + ' — ' + job.companies.display_name);
+  button.title = selected ? 'Remove from shortlist' : 'Add to shortlist';
+}
 function card(job) {
   const el = $('card').content.firstElementChild.cloneNode(true);
   const find = selector => el.querySelector(selector);
   find('small').textContent = job.companies.display_name;
   find('.score').textContent = job.match.score + ' / 100';
   find('.score').classList.toggle('high',job.match.score>=80);
-  find('.why').textContent = job.match.reason + (job.attention ? ' · ⚠ ' + job.attention : '');
+  renderReasons(find('.why'), job);
   find('h2').textContent = job.title;
   const subtitle = () => find('p').textContent = [job.location,job.work_arrangement,job.stage,new Date(job.discovered_at).toLocaleDateString()].filter(Boolean).join(' · ');
   subtitle();
+  const badges = document.createElement('div');
+  badges.className = 'job-badges';
+  for (const [label, value, kind] of [
+    ['Salary', formatSalary(job.match.salary), 'salary'],
+    ['Experience', formatExperience(job.match.experience), 'experience']
+  ]) {
+    const badge = document.createElement('span');
+    badge.className = 'job-badge ' + kind + (value.includes('not ') ? ' unknown' : '');
+    badge.textContent = label + ': ' + value;
+    badges.append(badge);
+  }
+  find('.why').before(badges);
+  const shortlist = document.createElement('button');
+  shortlist.type = 'button';
+  shortlist.className = 'shortlist-toggle';
+  updateShortlistButton(shortlist, job);
+  shortlist.onclick = () => {
+    try {
+      const state = toggleShortlist(localStorage, job.id, SHORTLIST_KEY);
+      if (state.shortlisted) shortlistedJobs.add(String(job.id));
+      else shortlistedJobs.delete(String(job.id));
+      updateShortlistButton(shortlist, job);
+      $('shortlist-status').textContent = state.shortlisted ? job.title + ' added to shortlist.' : job.title + ' removed from shortlist.';
+      filter();
+    } catch { $('shortlist-status').textContent = 'Could not save your shortlist. Check browser storage and try again.'; }
+  };
+  find('.score').before(shortlist);
   find('pre').textContent = job.description || 'See the original listing for details.';
   const link = find('a');
   try {
@@ -195,7 +324,7 @@ function card(job) {
     if (url.protocol !== 'https:' || url.username || url.password) throw Error();
     link.href = url.href;
   } catch { link.remove(); }
-  const select = find('select'), notes = find('textarea'), button = find('button');
+  const select = find('select'), notes = find('textarea'), button = find('details button');
   options(select);
   select.value = job.stage;
   notes.value = job.notes;
@@ -206,9 +335,9 @@ function card(job) {
       const stamp = await request('/rest/v1/rpc/track_job',{j:job.id,s,n,expected:job.stamp});
       Object.assign(job,{stage:s,notes:n,stamp});
       job.attention = attentionReason(job);
-      find('.why').textContent = job.match.reason + (job.attention ? ' · ⚠ ' + job.attention : '');
+      renderReasons(find('.why'), job);
       subtitle();
-      find('span').textContent = 'Saved';
+      find('details span').textContent = 'Saved';
       filter();
     } catch { find('span').textContent = 'Could not save. Copy notes before refreshing.'; }
     finally {button.disabled = false;}
@@ -219,7 +348,10 @@ function filter() {
   const q = $('q').value.trim().toLowerCase(), f = $('filter').value;
   let visible = 0;
   for (const job of jobs) {
-    job.el.hidden = Boolean((f && job.stage !== f) || !job.search.includes(q) ||
+    job.el.hidden = Boolean((f && job.stage !== f) ||
+      (boardView === 'shortlist' && !shortlistedJobs.has(String(job.id))) ||
+      (boardView === 'applications' && !['Applied','Interviewed'].includes(job.stage)) ||
+      !job.search.includes(q) ||
       job.match.score < Number($('threshold').value) ||
       ($('region').value && job.match.region !== $('region').value) ||
       ($('profile').value && job.match.profile !== $('profile').value) ||
@@ -235,6 +367,25 @@ function filter() {
       (Number($('fresh').value) && Date.now()-new Date(job.discovered_at).getTime() > Number($('fresh').value)*864e5) ||
       ($('norisk').checked && job.match.flags && job.match.flags.some(f=>/Below|Notice|Contract|Shift|mandatory/i.test(f))));
     if (!job.el.hidden) visible++;
+  }
+  const empty = $('empty');
+  empty.hidden = visible > 0;
+  if (!visible) {
+    const title = empty.querySelector('h2'), description = empty.querySelector('p'), action = empty.querySelector('button');
+    if (boardView === 'shortlist') {
+      title.textContent = 'Your shortlist is empty';
+      description.textContent = 'Bookmark roles you want to revisit and they will be collected here.';
+      action.textContent = 'Browse all jobs';
+    } else if (boardView === 'applications') {
+      title.textContent = 'No applications yet';
+      description.textContent = 'When you move a role to Applied or Interviewed, it will appear here.';
+      action.textContent = 'Browse all jobs';
+    } else {
+      title.textContent = jobs.length ? 'No jobs match these filters' : 'No jobs to show yet';
+      description.textContent = jobs.length ? 'Try another search or clear the current filters.' : 'Refresh the board to check for opportunities.';
+      action.textContent = jobs.length ? 'Reset filters' : 'Refresh jobs';
+    }
+    action.onclick = boardView === 'all' && !jobs.length ? () => loadJobs() : () => $('reset').click();
   }
   const india = jobs.filter(j=>j.match.profile==='india').length;
   const strong = jobs.filter(j=>j.match.score>=80).length;
@@ -429,7 +580,7 @@ function restoreFilters(){
 for(const id of [...filterIds,...checkIds]) $(id).addEventListener('change',saveFilters);
 $('q').addEventListener('input',saveFilters);
 $('reset').onclick=()=>{for(const id of filterIds)$(id).value=id==='sort'?'match':id==='threshold'||id==='fresh'?'0':'';
-  for(const id of checkIds)$(id).checked=false;saveFilters();orderJobs();};
+  for(const id of checkIds)$(id).checked=false;boardView='all';$('view-shortlist').setAttribute('aria-pressed','false');$('view-applications').setAttribute('aria-pressed','false');saveFilters();orderJobs();};
 restoreFilters();
 
 // Follow-up reminders + résumé tailoring checklist (manual only; never auto-applies).

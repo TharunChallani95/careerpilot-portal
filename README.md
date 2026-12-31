@@ -6,6 +6,10 @@ Private job-search workspace: email-and-password or magic-link sign-in, job boar
 
 Static frontend (`index.html`, `app.js`, `match.js`, `style.css`) with no build step. Data, auth, Row Level Security and the `track_job` RPC live in Supabase and are not yet represented in this repository.
 
+## Portal UI
+
+The job board adapts its filters and cards for small screens, keeps the filter panel visible while browsing, and follows the system dark-mode preference until a theme is chosen. Job cards show detected salary and experience ranges, existing match evidence, and a one-tap shortlist bookmark saved in browser storage (`careerpilot.shortlist.v1`). Salary/experience badges say when a range was not detected; they do not infer missing listing data. The Shortlist and Applications views and filter empty states provide a path back to all jobs.
+
 ## Branch purpose
 
 `billu/password-login` is a review branch. `main` is unchanged until the owner reviews and merges.

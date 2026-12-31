@@ -97,3 +97,54 @@ function attentionReason(job, now) {
     return 'Good match waiting ' + discovered + 'd';
   return '';
 }
+
+// Follow-up reminders: pure helper so the UI and tests share one rule set.
+function followUpReminder(job, state, now) {
+  const status = (state && state.status) || 'new';
+  if (['rejected', 'closed', 'withdrawn', 'offer'].includes(status)) return null;
+  const thresholds = { applied: 7, interview: 3, shortlisted: 5, saved: 14 };
+  const threshold = thresholds[status];
+  if (threshold == null) return null;
+  const lastRaw = (state && (state.followedUpAt || state.updatedAt)) || (job && (job.appliedAt || job.updatedAt || job.firstSeenAt));
+  const last = typeof lastRaw === 'number' ? lastRaw : (lastRaw ? Date.parse(lastRaw) : NaN);
+  if (!Number.isFinite(last)) return { due: false, urgency: 'unknown', daysSince: null, dueInDays: null, reason: 'No follow-up date recorded yet' };
+  const at = now == null ? Date.now() : (now instanceof Date ? now.getTime() : Number(now));
+  const daysSince = Math.max(0, Math.floor((at - last) / 86400000));
+  const dueInDays = threshold - daysSince;
+  const due = dueInDays <= 0;
+  return { due, urgency: due ? 'overdue' : (dueInDays <= 2 ? 'due-soon' : 'none'), daysSince, dueInDays, reason: due ? 'Follow up: ' + daysSince + 'd since last update (' + status + ')' : 'Follow up in ' + dueInDays + 'd' };
+}
+function resumeChecklist(job, assessment) {
+  const a = assessment || {};
+  const matched = a.matchedSkills || a.matched || (job && job.matchedSkills) || [];
+  const missing = a.missingSkills || a.missing || (job && job.missingSkills) || [];
+  const title = (job && job.title) || 'this role';
+  const company = (job && job.company) || 'the company';
+  const items = [
+    { id: 'headline', label: 'Mirror the exact title "' + title + '" in the résumé headline or summary' },
+    { id: 'company', label: 'Name ' + company + ' and the team/product context in the summary' },
+  ];
+  if (matched.length) items.push({ id: 'matched-skills', label: 'Move matched skills to the top: ' + matched.slice(0, 6).join(', ') });
+  if (missing.length) items.push({ id: 'missing-skills', label: 'Address or honestly bridge gaps: ' + missing.slice(0, 6).join(', ') });
+  items.push(
+    { id: 'metrics', label: 'Add one quantified result (defects, coverage, cycle time or release impact)' },
+    { id: 'keywords', label: 'Check ATS keywords from the posting appear naturally, without stuffing' },
+    { id: 'proofread', label: 'Proofread dates, links and contact details; export a clean PDF' }
+  );
+  return items;
+}
+function checklistProgress(items, checkedIds) {
+  const list = Array.isArray(items) ? items : [];
+  const checked = new Set(Array.isArray(checkedIds) ? checkedIds : []);
+  const done = list.filter(item => checked.has(item.id)).length;
+  return { done, total: list.length, percent: list.length ? Math.round(done * 100 / list.length) : 100, complete: list.length > 0 && done === list.length };
+}
+if (typeof module !== 'undefined' && module.exports) Object.assign(module.exports, { followUpReminder, resumeChecklist, checklistProgress });
+// Accept the portal's stage labels (Applied/Interviewing/…) and stamp fields.
+const _followUpReminder = followUpReminder;
+followUpReminder = function (job, state, now) {
+  const raw = String((state && (state.status || state.stage)) || (job && job.stage) || 'new').toLowerCase();
+  const map = { interviewing: 'interview', interview: 'interview', applied: 'applied', shortlisted: 'shortlisted', saved: 'saved', rejected: 'rejected', offer: 'offer' };
+  return _followUpReminder(job, Object.assign({}, state, { status: map[raw] || raw, followedUpAt: (state && state.followedUpAt) || (job && (job.stamp || job.discovered_at)) }), now);
+};
+if (typeof module !== 'undefined' && module.exports) module.exports.followUpReminder = followUpReminder;

@@ -69,6 +69,7 @@ function clearSession(message) {  passwordRecovery = false; sessionStorage.remov
   token = null;
   jobs = [];
   $('list').replaceChildren();
+  $('job-health').textContent = $('last-refresh').textContent = $('latest-job').textContent = '';
   $('skills').textContent = ''; $('health').textContent = ''; $('top').textContent='';
   $('board').hidden = $('out').hidden = true;
   $('login').hidden = false; $('recovery').hidden = true;
@@ -182,6 +183,7 @@ const SHORTLIST_KEY = 'careerpilot.shortlist.v1';
 let boardView = 'all';
 let shortlistedJobs = new Set();
 function initializePolishUI() {
+  const searchBar = $("q").closest(".bar");
   const toolBar = $('profile').closest('.bar');
   const panel = document.createElement('div');
   panel.className = 'filter-panel';
@@ -411,7 +413,15 @@ function orderJobs() {
 }
 $('sort').onchange = orderJobs;
 $('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = $('attention').onchange = $('family').onchange = $('company').onchange = $('salary').onchange = $('fresh').onchange = $('norisk').onchange = filter;
+function showJobHealth(state, text) {
+  $('refresh-health').dataset.state = state;
+  $('job-health').textContent = text;
+}
+const healthDate = new Intl.DateTimeFormat(undefined, {
+  month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
+});
 async function loadJobs() {
+  showJobHealth('loading', 'Checking jobs…');
   $('refresh').disabled = true;
   $('msg').textContent = 'Loading jobs…';
   const session = token;
@@ -465,8 +475,17 @@ async function loadJobs() {
     $('company').replaceChildren(new Option('All companies',''),...companies.map(c=>new Option(c,c)));
     restoreFilters();
     orderJobs();
+    showJobHealth('ok', jobs.length ? 'Jobs loaded' : 'No jobs yet');
+    $('last-refresh').textContent = 'Last refresh · ' + healthDate.format(new Date());
+    const latest = Date.parse(rows[0]?.discovered_at);
+    $('latest-job').textContent = Number.isFinite(latest) ? 'Newest job · ' + healthDate.format(latest) : '';
     $('msg').textContent = '';
-  } catch { if(token) $('msg').textContent = 'Unable to load jobs. Please refresh.'; }
+  } catch {
+    if (token && session === token) {
+      showJobHealth('error', 'Refresh failed');
+      $('msg').textContent = jobs.length ? 'Showing previously loaded jobs. Please refresh.' : 'Unable to load jobs. Please refresh.';
+    }
+  }
   finally { $('refresh').disabled = false; }
 }
 $('refresh').onclick = loadJobs;

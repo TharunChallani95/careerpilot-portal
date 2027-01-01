@@ -124,3 +124,12 @@ span{color:var(--accent)}
 .advanced,.insights{margin:12px 0}
 .advanced>summary,.insights>summary{cursor:pointer;font-weight:650}
 .insights{margin-top:28px;border-top:1px solid var(--border);padding-top:14px}
+
+#refresh-health{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:12px 16px;margin:16px 0 20px;border:1px solid var(--border);border-radius:12px;background:var(--surface);font-size:14px}
+#refresh-health span{color:var(--muted)}
+#refresh-health span:empty{display:none}
+#refresh-health #job-health{display:inline-flex;align-items:center;gap:7px;font-weight:650}
+#job-health::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+#refresh-health[data-state=ok] #job-health{color:var(--accent)}
+#refresh-health[data-state=error] #job-health{color:var(--text);text-decoration:underline var(--focus) 2px}
+@media(max-width:640px){#last-refresh,#latest-job{flex-basis:100%}}

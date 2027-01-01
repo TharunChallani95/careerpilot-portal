@@ -86,3 +86,16 @@ test('owner view shows jobs before collapsed presets and insights', () => {
   assert.doesNotMatch(html, /<details class="panel owner-panel" open>/);
   assert.match(app, /panel\.append\(toolBar\)/);
 });
+
+test('job refresh status is independent of discovery health', () => {
+  const nodes = {'refresh-health': {dataset:{}}, 'job-health': {}};
+  const start = app.indexOf('function showJobHealth');
+  const end = app.indexOf('const healthDate', start);
+  const show = new Function('$', app.slice(start, end) + 'return showJobHealth;')(id => nodes[id]);
+  show('error', 'Refresh failed');
+  assert.equal(nodes['refresh-health'].dataset.state, 'error');
+  assert.equal(nodes['job-health'].textContent, 'Refresh failed');
+  show('ok', 'Jobs loaded');
+  assert.equal(nodes['refresh-health'].dataset.state, 'ok');
+  assert.match(app, /const searchBar = .*closest/);
+});

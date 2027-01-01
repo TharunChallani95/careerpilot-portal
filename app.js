@@ -180,7 +180,12 @@ $('out').onclick = async () => {
 function options(select) {
   for (const stage of stages) select.add(new Option(stage,stage));
 }
-options($('filter'));
+function jobView(stage) {
+  if (stage === 'Saved') return 'shortlist';
+  if (stage === 'Applied' || stage === 'Interviewed') return 'applications';
+  if (stage === 'Rejected' || stage === 'Archived') return 'history';
+  return '';
+}
 const SHORTLIST_KEY = 'careerpilot.shortlist.v1';
 let shortlistedJobs = new Set();
 function initializePolishUI() {
@@ -291,6 +296,8 @@ function card(job) {
       else shortlistedJobs.delete(String(job.id));
       updateShortlistButton(shortlist, job);
       $('shortlist-status').textContent = state.shortlisted ? job.title + ' added to shortlist.' : job.title + ' removed from shortlist.';
+      if (!state.shortlisted && job.stage === 'Saved')
+        $('shortlist-status').textContent = 'Bookmark removed. Change the Saved status in Details and tracking to remove this job from Shortlist.';
       filter();
     } catch { $('shortlist-status').textContent = 'Could not save your shortlist. Check browser storage and try again.'; }
   };
@@ -429,16 +436,15 @@ document.addEventListener('visibilitychange',updateAvailability);
 function filter() {
   const q = $('q').value.trim().toLowerCase(), f = $('filter').value;
   const location = $('profile').value;
-  const boardView = ['shortlist','applications'].includes(f) ? f : 'all';
-  const stage = boardView === 'all' ? f : '';
+  const boardView = f || 'all';
   $('reset').hidden = !(q || f || location);
   let visible = 0, secondary = 0;
   for (const job of jobs) {
     const inLocation = !location || (location === 'remote' ? job.match.remote :
       location === 'visa' ? job.match.visa === 'Possible sponsorship' : job.match.profile === location);
-    job.el.hidden = !inLocation || !job.search.includes(q) || Boolean(stage && job.stage !== stage) ||
-      (boardView === 'shortlist' && !shortlistedJobs.has(String(job.id))) ||
-      (boardView === 'applications' && !['Applied','Interviewed'].includes(job.stage));
+    const bookmarked = shortlistedJobs.has(String(job.id));
+    const inView = !f || jobView(job.stage) === f || (f === 'shortlist' && bookmarked);
+    job.el.hidden = !inLocation || !job.search.includes(q) || !inView;
     if (!job.el.hidden && !q && !f && !location && job.stage === 'New' && !job.notes &&
         !shortlistedJobs.has(String(job.id)) && secondaryReason(job)) {
       secondary++;
@@ -461,7 +467,11 @@ function filter() {
       action.textContent = 'Show all jobs';
     } else if (!q && !location && boardView === 'shortlist') {
       title.textContent = 'Your shortlist is empty';
-      description.textContent = 'Bookmark roles you want to revisit and they will be collected here.';
+      description.textContent = 'Bookmark a job or set its status to Saved to see it here.';
+      action.textContent = 'Browse all jobs';
+    } else if (!q && !location && boardView === 'history') {
+      title.textContent = 'No job history yet';
+      description.textContent = 'Rejected and archived jobs appear here.';
       action.textContent = 'Browse all jobs';
     } else if (!q && !location && boardView === 'applications') {
       title.textContent = 'No applications yet';
@@ -495,7 +505,6 @@ function filter() {
 function orderJobs() {
   const sorted = [...jobs];
   if ($('sort').value === 'match') sorted.sort((a,b)=>Number(Boolean(secondaryReason(a)))-Number(Boolean(secondaryReason(b))) || b.match.priority-a.match.priority);
-  if ($('sort').value === 'attention') sorted.sort((a,b)=>(Boolean(b.attention)-Boolean(a.attention)) || b.match.score-a.match.score);
   $('list').replaceChildren(...sorted.map(j=>j.el));
   filter();
 }
@@ -685,7 +694,8 @@ function restoreFilters() {
   try {
     const stored = JSON.parse(localStorage.getItem('careerpilot.filters.simple.v1'));
     for (const id of filterIds) {
-      const field = $(id), value = stored?.[id];
+      const field = $(id), saved = stored?.[id];
+      const value = id === 'filter' && stages.includes(saved) ? jobView(saved) : saved;
       if (typeof value === 'string' && (id === 'q' || [...field.options].some(o => o.value === value))) field.value = value;
     }
   } catch {}

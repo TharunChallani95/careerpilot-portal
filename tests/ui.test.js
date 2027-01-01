@@ -101,3 +101,16 @@ test('job refresh status is independent of discovery health', () => {
   assert.equal(nodes['refresh-health'].dataset.state, 'ok');
   assert.doesNotMatch(app, /searchBar\.append/);
 });
+
+test('four job views group saved stages while cards keep all six statuses', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const labels = id => [...html.match(new RegExp('<select id="'+id+'".*?</select>'))[0]
+    .matchAll(/<option[^>]*>([^<]+)/g)].map(m=>m[1]);
+  assert.deepEqual(labels('filter'), ['All jobs','Shortlist','Applications','History']);
+  assert.deepEqual(labels('sort'), ['Best match','Newest first']);
+  assert.ok(!app.includes("options($('filter'))"));
+  assert.ok(app.includes('options(select)'));
+  const view = new Function(app.match(/function jobView\(stage\) \{[^}]*\}/)[0]+'; return jobView')();
+  assert.deepEqual(['New','Saved','Applied','Interviewed','Rejected','Archived'].map(view),
+    ['', 'shortlist','applications','applications','history','history']);
+});

@@ -106,7 +106,7 @@ function assessListing(job, skills, now = Date.now()) {
   if (/\b(rotational shift|night shift|weekend support)\b/i.test(text)) flags.push('Shift/weekend');
   const missingTools = ['mlflow','sagemaker','azure ml','vertex ai','deepeval','ragas','azure ai foundry'].filter(t=>text.toLowerCase().includes(t));
   if (missingTools.length) flags.push('Check mandatory tools: '+missingTools.join(', '));
-  if(!companyKnown){score=Math.min(score,59);flags.push('Company not disclosed — score capped');} if(profile==='unknown'){score=Math.min(score,59);flags.push('Location not stated — score capped');} else if(profile==='international'&&!support&&!remoteGlobal){score=Math.min(score,59);flags.push('No visa/relocation support stated — score capped');} if(description.trim().length<20){score=Math.min(score,59);flags.push('Description missing/short — score capped');} if (flags.length) reasons.push('Flags: '+flags.join('; '));
+  if(!companyKnown){score=Math.min(score,59);flags.push('Company not disclosed — score capped');} if(profile==='unknown'){score=Math.min(score,59);flags.push('Location not stated — score capped');} else if(profile==='international'&&!support&&!remoteGlobal){score=Math.min(score,59);flags.push('No visa/relocation support stated — score capped');} if(description.trim().length<20 || description.trim().startsWith('Alert details only')){score=Math.min(score,59);flags.push('Description missing/short — score capped');} if (flags.length) reasons.push('Flags: '+flags.join('; '));
   score = Math.max(0, Math.min(100, score));
   const family=devops&&genai?'devops-genai':devops?'devops':genai?'genai':automation?'automation':qa?'qa':'other';
   if (lowFit) score = 0;

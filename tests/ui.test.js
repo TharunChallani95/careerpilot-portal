@@ -114,3 +114,10 @@ test('four job views group saved stages while cards keep all six statuses', () =
   assert.deepEqual(['New','Saved','Applied','Interviewed','Rejected','Archived'].map(view),
     ['', 'shortlist','applications','applications','history','history']);
 });
+
+test('newest keeps secondary matches and cards flag partial details',()=>{
+  assert.ok(app.includes("const hideSecondary = $('sort').value !== 'date' || ['Closed','Expired'].includes(reason)"));
+  assert.match(app,/if \(hideSecondary && !job.el.hidden/);
+  assert.ok(app.includes('Description unavailable'));
+  assert.ok(app.includes('Alert details only'));
+});

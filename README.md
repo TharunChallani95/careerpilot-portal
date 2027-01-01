@@ -27,3 +27,7 @@ Sign in with email and password (Supabase `signInWithPassword`) or with a magic 
 - Never commit `.env`, service-role keys, database passwords or personal data.
 - The Supabase publishable key in the frontend is not a secret; safety depends on RLS and RPC authorisation.
 - Schema and policies must be added under `supabase/migrations/` before backend changes are made.
+
+## Job refresh status
+
+The signed-in board shows the last successful refresh and latest discovery time among loaded jobs in local time. Failed refreshes retain the previous timestamps. This is separate from discovery run history.

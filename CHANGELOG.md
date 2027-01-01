@@ -20,3 +20,7 @@
 - Pipeline/family analytics strip and pending-plan/email/resume docs.
 - Possible-duplicate count and migration 0002 review pack.
 - Source count and last-checked summary from job_sources.
+
+## Portal health
+
+Added job refresh status and fixed an undefined search bar during board startup. Synthetic mobile checks covered load, failure, recovery and sign-out.

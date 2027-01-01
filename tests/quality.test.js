@@ -94,3 +94,17 @@ test('absolute cutoffs, date-only safety and ambiguous dates',()=>{
     assert.equal(status({application_deadline}),'Listed');
   assert.equal(status({content:'Apply by 2026-01-01. Apply by 2027-02-01.'}),'Listed');
 });
+
+test('alert metadata is flagged without replacing valid database facts',()=>{
+  const review = new Function(read('quality.js')+';return reviewAlert')();
+  const valid = {title:'QE Consultant',companies:{display_name:'Example Bank'},location:'Hyderabad',url:'https://jobs.invalid/role',notes:'Saved note'};
+  const before = structuredClone(valid);
+  review(valid);
+  assert.deepEqual(valid,before);
+  const broken = {...valid,companies:{display_name:'1 company alum'},location:'Apply with resume & profile'};
+  review(broken);
+  assert.equal(broken.needsReview,true);
+  assert.equal(broken.location,'');
+  assert.equal(broken.notes,valid.notes);
+  assert.equal(broken.url,valid.url);
+});

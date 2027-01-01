@@ -11,7 +11,7 @@ function listingKey(value) {
     for (const key of [...url.searchParams.keys()]) {
       if (/^(utm_.*|trk|gh_src|lever-source|gclid|fbclid|trackingId|refId)$/i.test(key)) url.searchParams.delete(key);
     }
-    if (/^(?:www\.)?linkedin\.com$/.test(url.hostname)) {
+    if (/^(?:www\.|in\.)?linkedin\.com$/.test(url.hostname)) {
       const listing = /^\/jobs\/view\/(?:[\w-]+-)?(\d+)\/?$/.exec(url.pathname);
       if (listing) return 'https://www.linkedin.com/jobs/view/' + listing[1];
     }
@@ -155,4 +155,17 @@ function availabilityLabel(job,now=Date.now()) {
   if (until && until.end-now <= 72*3600000) return 'Closing soon';
   if (accepting === true) return 'Open';
   return job.availability === 'listed' ? 'Listed' : 'Unverified';
+}
+
+
+function reviewAlert(job) {
+  const label = job.companies?.display_name || '';
+  const malformed = /^\d[\d,+]*\s+(?:company |school )?alum(?:ni|nus|na|nae|s)?\b/i.test(label)
+    || /^apply with (?:your )?(?:resume|résumé|profile)\b/i.test(job.location || '');
+  if (malformed) {
+    job.needsReview = true;
+    job.title = 'Job details need verification';
+    job.companies = {display_name:'Job alert'};
+    job.location = '';
+  }
 }

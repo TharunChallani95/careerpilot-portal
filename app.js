@@ -260,7 +260,7 @@ function card(job) {
   const el = $('card').content.firstElementChild.cloneNode(true);
   const find = selector => el.querySelector(selector);
   find('small').textContent = job.companies.display_name;
-  find('.score').textContent = job.match.score + ' / 100';
+  find('.score').textContent = job.needsReview ? 'Unscored' : job.match.score + ' / 100';
   find('.score').classList.toggle('high',job.match.score>=80);
   renderReasons(find('.why'), job);
   find('h2').textContent = job.title;
@@ -304,13 +304,14 @@ function card(job) {
   find('.score').before(shortlist);
   const details = job.description?.trim();
   const summary = details?.startsWith('Alert details only');
-  if (!details || summary) {
+  const reviewed = details?.startsWith('Listing summary\n');
+  if (!details || summary || reviewed) {
     const note = document.createElement('small');
     note.className = 'partial-details';
-    note.textContent = summary ? 'Alert details only · Check original listing' : 'Description unavailable · Check original listing';
+    note.textContent = reviewed ? 'Listing summary · Check original listing' : summary ? 'Alert details only · Check original listing' : 'Description unavailable · Check original listing';
     find('.card-actions').before(note);
   }
-  find('pre').textContent = details || 'Open the original listing for the full job description.';
+  find('pre').textContent = (reviewed ? details.slice('Listing summary\n'.length) : details) || 'Open the original listing for the full job description.';
   const link = find('a');
   try {
     const url = new URL(job.url);
@@ -565,6 +566,7 @@ async function loadJobs() {
       rows.push(...page);
       if (page.length < 100) break;
     }
+    rows.forEach(job => reviewAlert(job));
     identifyCopies(rows);
     $('board-report').textContent = 'Check Greenhouse, Lever and Ashby against public employer boards. Other listings need manual review.';
     jobs = rows.map(job => {
@@ -576,6 +578,12 @@ async function loadJobs() {
       job.companies ||= {display_name:'Employer'};
       job.search = [job.title,job.location,job.companies.display_name,job.description].join(' ').toLowerCase();
       job.match = assessListing(job,skills);
+      if (job.needsReview) {
+        job.match.score = 0;
+        job.match.priority = 0;
+        job.match.lowFit = false;
+        job.match.reason = 'Check the original listing for title, employer and location.';
+      }
       job.attention = attentionReason(job);
       job.el = card(job);
       displayEvidence(job);

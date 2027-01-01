@@ -54,7 +54,7 @@ test('inactivity sign-out is 30 days', () => {
 const boot = fs.readFileSync(path.join(root, 'auth-boot.js'), 'utf8');
 
 test('mobile sign-in: boot guard runs before the deferred app and never throws', () => {
-  assert.match(index, /<script src="auth-boot\.js\?v=1"><\/script>/);
+  assert.match(index, /<script src="auth-boot\.js\?v=2"><\/script>/);
   assert.doesNotMatch(index, /<script defer src="auth-boot/);
   assert.match(boot, /__careerpilot_probe__/);
   assert.match(boot, /memoryStorage/);
@@ -62,11 +62,8 @@ test('mobile sign-in: boot guard runs before the deferred app and never throws',
   assert.match(boot, /did not load/);
 });
 
-test('mobile sign-in: password is primary and email links explain same-browser PKCE', () => {
-  assert.match(boot, /auth-help/);
-  assert.match(boot, /signing in with your password above is the most reliable/);
-  assert.match(boot, /opened in this same browser on this device/);
-  assert.match(boot, /copy the newest link and paste it into this browser/);
+test('sign-in omits the mobile paragraph and retains contextual guidance', () => {
+  assert.doesNotMatch(boot + index, /auth-help|On mobile, signing in with your password/);
   assert.match(app, /Email links only work in the browser that requested them/);
 });
 

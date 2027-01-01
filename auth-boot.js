@@ -77,18 +77,9 @@
     }
   } catch { /* never block sign-in on the guard */ }
 
-  // Password is the primary route on mobile; email links only work in the
-  // browser that requested them (PKCE verifier lives in that browser's
-  // storage), so say that before the user taps a link inside a mail app.
   try {
     const login = document.getElementById('login');
     const msg = document.getElementById('msg');
-    if (login && !document.getElementById('auth-help')) {
-      const help = document.createElement('p');
-      help.id = 'auth-help';
-      help.textContent = 'On mobile, signing in with your password above is the most reliable option. Email links must be opened in this same browser on this device: if your mail app opens links inside itself, copy the newest link and paste it into this browser instead. Links opened in a different browser or app cannot finish signing you in.';
-      login.appendChild(help);
-    }
     const buttons = ['password-sign-in', 'magic-link', 'forgot-password'].map((id) => document.getElementById(id)).filter(Boolean);
     if (msg && login && !login.hidden) {
       msg.textContent = 'Loading sign-in\u2026';

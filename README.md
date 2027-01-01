@@ -8,7 +8,7 @@ Static frontend (`index.html`, `app.js`, `match.js`, `style.css`) with no build 
 
 ## Portal UI
 
-Search by title, company, location or skills. Use the location menu to narrow results by market, remote work or possible sponsorship. The job view menu includes Shortlist, Applications and individual stages. Sort by match, date or attention. Clear filters keeps the selected sort. Insights and export contains summary counts and CSV download.
+Search by title, company, location or skills. Use the location menu to narrow results by market, remote work or possible sponsorship. All jobs is the default. Shortlist combines bookmarks and Saved. Applications groups Applied and Interviewed. History groups Rejected and Archived. Sort by match or date. Clear filters keeps the selected sort. Insights and export contains summary counts and CSV download.
 
 Use the star to bookmark a job on this browser. Open Details and tracking for scoring evidence, description, follow-up prompts, stage and notes. The board no longer shows a résumé checklist. Existing saved notes and shortlist IDs are preserved.
 

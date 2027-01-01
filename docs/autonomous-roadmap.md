@@ -8,7 +8,7 @@ no auto-applying, no recruiter messages, no secrets in Git.
 - Dual-profile classification: India queue vs International queue.
 - DevOps/GenAI titles score highest, then automation, then QA.
 - India salary parsing; stated ceiling below ₹40L capped at 40 and flagged.
-- Flags: below-grade experience vs 11 years, notice-period risk (2 months),
+- Flags: below-grade experience vs 11 years,
   contract, shift/weekend, mandatory tools not used, salary undisclosed.
 - Portal: profile filter, India region, dashboard counts in job counter.
 - Tests: tests/match.test.js (5 cases, node).

@@ -32,3 +32,7 @@ Screen manual-only and unrelated quality titles separately from mixed automation
 ## Simplified job board
 
 Replaced preset rows and the advanced panel with a single search row. Removed the per-card résumé checklist. Kept job tracking, shortlist, follow-up actions, CSV export and discovery insights. Fixed primary button contrast.
+
+## Job quality
+
+Added reversible listing cleanup, employer board checks, cross-site duplicate detection and sponsorship priority. Updated pay and experience matching. Removed notice-period scoring.

@@ -8,7 +8,7 @@ CareerPilot will serve both India and international relocation roles with separa
 - Locations: Chennai, Bengaluru, Hyderabad, Pune, remote/hybrid
 - Salary: stated ceiling below ₹40L flagged/rejected; undisclosed shown as unknown
 - Seniority: fit for 11 years; 5–8 year roles flagged below-grade; junior rejected
-- Risks: immediate joiner vs 2-month notice, contract, rotational shift, mandatory tools not used, deep Terraform/Ansible requirements
+- Risks: contract, rotational shift, mandatory tools not used, deep Terraform/Ansible requirements
 
 ### International profile
 - Keep Europe, UAE, Singapore and Australia filters
@@ -26,3 +26,5 @@ CareerPilot will serve both India and international relocation roles with separa
 ## Scoring principle
 
 Every score must explain itself: role family, seniority, matched skills, location, salary status and risk flags. Unknown salary is never presented as meeting a floor.
+
+Notice periods do not affect ranking. The candidate will negotiate availability directly.

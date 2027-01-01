@@ -68,6 +68,8 @@ function clearSession(message) {  passwordRecovery = false; sessionStorage.remov
   } catch { message = 'Browser storage is unavailable. Allow site storage and reload.'; }
   token = null;
   jobs = [];
+  includeOlder = false;
+  $('board-report').textContent = '';
   $('list').replaceChildren();
   $('job-health').textContent = $('last-refresh').textContent = $('latest-job').textContent = '';
   $('skills').textContent = ''; $('health').textContent = ''; $('top').textContent='';
@@ -345,26 +347,92 @@ function card(job) {
   };
   return el;
 }
+let includeOlder = false;
+$('include-older').onclick = () => { includeOlder = !includeOlder; filter(); };
+
+function displayEvidence(job) {
+  const facts = [];
+  if (job.availability === 'listed') facts.push('Listed on employer board');
+  if (job.availability === 'missing') facts.push('Not found on employer board');
+  if (job.availability === 'unknown') facts.push('Availability unverified');
+  if (job.match.stale && job.availability !== 'listed') facts.push('90+ days old');
+  if (job.duplicate) facts.push(job.duplicate);
+  else if (job.similar) facts.push('Similar listing · compare before applying');
+  if (job.match.lowFit) facts.push('Outside target roles');
+  job.el.querySelector('.evidence').textContent = facts.join(' · ');
+}
+
+$('verify-boards').onclick = async () => {
+  const batch = jobs, button = $('verify-boards'), report = $('board-report');
+  const groups = new Map();
+  for (const job of batch) {
+    const board = boardFor(job.url);
+    if (!board) continue;
+    if (!groups.has(board.api)) groups.set(board.api, {board, rows:[]});
+    groups.get(board.api).rows.push(job);
+  }
+  const pending = [...groups.values()];
+  button.disabled = true;
+  let checked = 0;
+  report.textContent = 'Checking employer boards…';
+  async function worker() {
+    while (jobs === batch && pending.length) {
+      const {board, rows} = pending.shift();
+      const urls = await checkBoard(board);
+      if (jobs !== batch) return;
+      for (const job of rows) {
+        job.availability = !urls ? 'unknown' : urls.has(listingKey(job.url)) ? 'listed' : 'missing';
+        displayEvidence(job);
+      }
+      report.textContent = 'Checked ' + (++checked) + ' of ' + groups.size + ' boards';
+    }
+  }
+  try {
+    await Promise.all([worker(),worker(),worker()]);
+    if (jobs !== batch) return;
+    const listed = jobs.filter(j => j.availability === 'listed').length;
+    const missing = jobs.filter(j => j.availability === 'missing').length;
+    report.textContent = listed + ' listed · ' + missing + ' not found · ' +
+      (jobs.length-listed-missing) + ' unverified. Checked ' + new Date().toLocaleTimeString() +
+      '. Missing postings may have moved. Refresh clears these checks.';
+    orderJobs();
+  } finally { button.disabled = false; }
+};
+
 function filter() {
   const q = $('q').value.trim().toLowerCase(), f = $('filter').value;
   const location = $('profile').value;
   const boardView = ['shortlist','applications'].includes(f) ? f : 'all';
   const stage = boardView === 'all' ? f : '';
   $('reset').hidden = !(q || f || location);
-  let visible = 0;
+  let visible = 0, secondary = 0;
   for (const job of jobs) {
     const inLocation = !location || (location === 'remote' ? job.match.remote :
       location === 'visa' ? job.match.visa === 'Possible sponsorship' : job.match.profile === location);
     job.el.hidden = !inLocation || !job.search.includes(q) || Boolean(stage && job.stage !== stage) ||
       (boardView === 'shortlist' && !shortlistedJobs.has(String(job.id))) ||
       (boardView === 'applications' && !['Applied','Interviewed'].includes(job.stage));
+    if (!job.el.hidden && !q && !f && !location && job.stage === 'New' && !job.notes &&
+        !shortlistedJobs.has(String(job.id)) && secondaryReason(job)) {
+      secondary++;
+      if (!includeOlder) job.el.hidden = true;
+    }
     if (!job.el.hidden) visible++;
   }
+  const toggle = $('include-older');
+  toggle.hidden = secondary === 0;
+  toggle.textContent = includeOlder ? 'Show recommended' : 'Show ' + secondary + ' more';
+  toggle.setAttribute('aria-pressed', String(includeOlder));
+  toggle.title = 'Older, lower-fit, duplicate or missing listings';
   const empty = $('empty');
   empty.hidden = visible > 0;
   if (!visible) {
     const title = empty.querySelector('h2'), description = empty.querySelector('p'), action = empty.querySelector('button');
-    if (!q && !location && boardView === 'shortlist') {
+    if (secondary && !includeOlder) {
+      title.textContent = 'No current recommendations';
+      description.textContent = 'Older, lower-fit and duplicate jobs are still available.';
+      action.textContent = 'Show all jobs';
+    } else if (!q && !location && boardView === 'shortlist') {
       title.textContent = 'Your shortlist is empty';
       description.textContent = 'Bookmark roles you want to revisit and they will be collected here.';
       action.textContent = 'Browse all jobs';
@@ -379,6 +447,7 @@ function filter() {
     }
     action.onclick = boardView === 'all' && !jobs.length ? () => loadJobs() : () => $('reset').click();
   }
+  if (secondary && !visible) empty.querySelector('button').onclick = () => toggle.click();
   const india = jobs.filter(j=>j.match.profile==='india').length;
   const strong = jobs.filter(j=>j.match.score>=80).length;
   const sponsored = jobs.filter(j=>j.match.visa==='Possible sponsorship').length;
@@ -388,8 +457,9 @@ function filter() {
   const byStage=s=>jobs.filter(j=>j.stage===s).length;
   const byFamily=f=>jobs.filter(j=>j.match.family===f).length;
   $('analytics').textContent='Pipeline: Saved '+byStage('Saved')+' · Applied '+byStage('Applied')+' · Interview '+byStage('Interviewed')+' · Rejected '+byStage('Rejected')+' | Families: DevOps '+byFamily('devops')+' · GenAI '+byFamily('genai')+' · DevOps+GenAI '+byFamily('devops-genai')+' · Automation '+byFamily('automation')+' · QA '+byFamily('qa');
-  const seen={},dupes=jobs.filter(j=>{const k=(j.companies.display_name+'|'+j.title).toLowerCase();seen[k]=(seen[k]||0)+1;return seen[k]>1;}).length;
-  if(dupes) $('analytics').textContent += ' · Possible duplicates '+dupes;
+  const dupes = jobs.filter(j=>j.duplicate).length;
+  const similar = jobs.filter(j=>j.similar).length;
+  $('analytics').textContent += ' · Likely duplicates '+dupes+' · Similar listings '+similar;
   const top=[...jobs].filter(j=>!j.el.hidden).sort((a,b)=>b.match.score-a.match.score).slice(0,3);
   $('top').textContent = top.length ? 'Top visible: '+top.map(j=>j.companies.display_name+' — '+j.title+' ('+j.match.score+')').join(' · ') : '';
   $('count').textContent = (visible === jobs.length ? visible : visible + ' of ' + jobs.length) + (jobs.length === 1 ? ' job' : ' jobs');
@@ -397,7 +467,7 @@ function filter() {
 }
 function orderJobs() {
   const sorted = [...jobs];
-  if ($('sort').value === 'match') sorted.sort((a,b)=>b.match.score-a.match.score);
+  if ($('sort').value === 'match') sorted.sort((a,b)=>Number(Boolean(secondaryReason(a)))-Number(Boolean(secondaryReason(b))) || b.match.priority-a.match.priority);
   if ($('sort').value === 'attention') sorted.sort((a,b)=>(Boolean(b.attention)-Boolean(a.attention)) || b.match.score-a.match.score);
   $('list').replaceChildren(...sorted.map(j=>j.el));
   filter();
@@ -444,11 +514,13 @@ async function loadJobs() {
     $('skills').textContent = skills.length ? 'Your skills: '+skills.join(', ') : 'Skills unavailable. Scores use title and seniority only.';
     const rows = [];
     for(let offset=0;;offset+=100) {
-      const page = await request('/rest/v1/jobs?select=id,title,location,work_arrangement,discovered_at,description,url,companies(display_name),application_status(status,notes,updated_at)&archived=eq.false&order=discovered_at.desc,id.asc&limit=100&offset='+offset);
+      const page = await request('/rest/v1/jobs?select=id,title,req,published_at,location,work_arrangement,discovered_at,description,url,companies(display_name),application_status(status,notes,updated_at)&archived=eq.false&order=discovered_at.desc,id.asc&limit=100&offset='+offset);
       if (!token || session !== token) return;
       rows.push(...page);
       if (page.length < 100) break;
     }
+    identifyCopies(rows);
+    $('board-report').textContent = 'Check Greenhouse, Lever and Ashby against public employer boards. Other listings need manual review.';
     jobs = rows.map(job => {
       const value = job.application_status;
       const state = Array.isArray(value) ? value[0] : value;
@@ -460,6 +532,7 @@ async function loadJobs() {
       job.match = assessListing(job,skills);
       job.attention = attentionReason(job);
       job.el = card(job);
+      displayEvidence(job);
       return job;
     });
     restoreFilters();
@@ -591,6 +664,7 @@ function restoreFilters() {
 }
 for (const id of filterIds) $(id).addEventListener(id === 'q' ? 'input' : 'change', saveFilters);
 $('reset').onclick = () => {
+  includeOlder = false;
   $('q').value = $('filter').value = $('profile').value = '';
   saveFilters();
   filter();

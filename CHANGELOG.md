@@ -28,3 +28,7 @@ Added job refresh status and fixed an undefined search bar during board startup.
 ## Role matching and mobility
 
 Screen manual-only and unrelated quality titles separately from mixed automation roles. Require an explicit sponsorship offer for the visa filter.
+
+## Simplified job board
+
+Replaced preset rows and the advanced panel with a single search row. Removed the per-card résumé checklist. Kept job tracking, shortlist, follow-up actions, CSV export and discovery insights. Fixed primary button contrast.

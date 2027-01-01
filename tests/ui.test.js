@@ -41,7 +41,7 @@ test('job card UI exposes bookmark state accessibly and renders score evidence a
   assert.match(app, /chip\.textContent = reason/);
   assert.match(app, /formatSalary\(job\.match\.salary\)/);
   assert.match(app, /formatExperience\(job\.match\.experience\)/);
-  assert.match(app, /find\('details span'\)\.textContent = 'Saved'/);
+  assert.match(app, /find\('details \[role=status\]'\)\.textContent = 'Saved'/);
   assert.match(app, /Could not save your shortlist/);
   assert.match(css, /\.shortlist-toggle\{[^}]*min-width:42px;min-height:42px/s);
   assert.match(css, /:focus-visible\{outline:3px solid var\(--focus\)/);
@@ -56,12 +56,15 @@ test('theme initializes from system preference and allows a persisted override',
   assert.match(css, /--text:/);
 });
 
-test('filter panel remains sticky without creating an internal scroll area', () => {
-  assert.match(app, /className = 'filter-panel'/);
-  assert.match(css, /\.filter-panel\{position:sticky;top:64px/);
-  assert.ok(css.includes('.filter-panel{top:58px;padding:9px')); assert.ok(css.includes('.filter-panel:not(.filters-open)>.bar.tools{display:none}')); assert.ok(css.includes('.filter-panel.filters-open{position:static}')); assert.ok(css.includes('.filters-toggle{display:none}'));
-  assert.doesNotMatch(css, /\.filter-panel\{[^}]*overflow:\s*(auto|scroll)/s);
-  assert.match(css, /overflow-x:clip/);
+test('the board has one search row and no duplicate presets or checklists', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const search = html.split('<div class="search-row"')[1].split('</div>')[0];
+  assert.equal(search.match(/<select/g).length, 2);
+  assert.match(search, /id="q"/);
+  assert.match(search, /Shortlist/);
+  assert.match(search, /Applications/);
+  assert.doesNotMatch(html + app, /presets.js|resume-checklist|Advanced filters|filters-toggle/);
+  assert.match(css, /grid-template-columns:1fr 1fr/);
 });
 
 test('filter, shortlist, and applications empty states provide relevant actions', () => {
@@ -79,12 +82,11 @@ test('mobile cards compact while form controls preserve touch target size', () =
   assert.match(css, /button,input,select,textarea\{[^}]*min-height:42px/);
 });
 
-test('owner view shows jobs before collapsed presets and insights', () => {
+test('export and match evidence are available on demand', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(html.indexOf('id="list"') < html.indexOf('Presets &amp; filters'));
-  assert.ok(html.indexOf('Presets &amp; filters') < html.indexOf('<summary>Insights</summary>'));
-  assert.doesNotMatch(html, /<details class="panel owner-panel" open>/);
-  assert.match(app, /panel\.append\(toolBar\)/);
+  assert.match(html, /<details class="insights"><summary>Insights and export<.summary>\s*<button id="export"/);
+  assert.match(html, /<summary>Details and tracking<.summary><div class="why">/);
+  assert.match(app, /Mark followed up/);
 });
 
 test('job refresh status is independent of discovery health', () => {
@@ -97,5 +99,5 @@ test('job refresh status is independent of discovery health', () => {
   assert.equal(nodes['job-health'].textContent, 'Refresh failed');
   show('ok', 'Jobs loaded');
   assert.equal(nodes['refresh-health'].dataset.state, 'ok');
-  assert.match(app, /const searchBar = .*closest/);
+  assert.doesNotMatch(app, /searchBar\.append/);
 });

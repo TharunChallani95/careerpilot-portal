@@ -180,36 +180,14 @@ function options(select) {
 }
 options($('filter'));
 const SHORTLIST_KEY = 'careerpilot.shortlist.v1';
-let boardView = 'all';
 let shortlistedJobs = new Set();
 function initializePolishUI() {
-  const searchBar = $("q").closest(".bar");
-  const toolBar = $('profile').closest('.bar');
-  const panel = document.createElement('div');
-  panel.className = 'filter-panel';
-  toolBar.parentNode.insertBefore(panel, toolBar);
-  panel.append(toolBar); const filtersToggle=document.createElement('button'); filtersToggle.id='filters-toggle'; filtersToggle.type='button'; filtersToggle.className='secondary filters-toggle'; filtersToggle.textContent='Filters'; filtersToggle.setAttribute('aria-expanded','false'); filtersToggle.setAttribute('aria-controls','filter-tools'); toolBar.id='filter-tools'; $('q').after(filtersToggle); filtersToggle.onclick=()=>{const open=panel.classList.toggle('filters-open'); filtersToggle.setAttribute('aria-expanded',String(open));};
-
   const theme = document.createElement('button');
   theme.id = 'theme-toggle';
   theme.type = 'button';
   theme.className = 'theme-toggle';
   theme.setAttribute('aria-pressed', 'false');
   document.querySelector('header').append(theme);
-
-  const shortlistView = document.createElement('button');
-  shortlistView.id = 'view-shortlist';
-  shortlistView.type = 'button';
-  shortlistView.className = 'secondary view-button';
-  shortlistView.textContent = 'Shortlist';
-  shortlistView.setAttribute('aria-pressed', 'false');
-  const applicationsView = document.createElement('button');
-  applicationsView.id = 'view-applications';
-  applicationsView.type = 'button';
-  applicationsView.className = 'secondary view-button';
-  applicationsView.textContent = 'Applications';
-  applicationsView.setAttribute('aria-pressed', 'false');
-  searchBar.append(shortlistView, applicationsView);
 
   const empty = document.createElement('section');
   empty.id = 'empty';
@@ -223,12 +201,7 @@ function initializePolishUI() {
   status.className = 'visually-hidden';
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  panel.after(status);
-
-  shortlistView.onclick = () => setBoardView(boardView === 'shortlist' ? 'all' : 'shortlist');
-  applicationsView.onclick = () => setBoardView(boardView === 'applications' ? 'all' : 'applications');
-  empty.querySelector('button').onclick = () => $('reset').click();
-
+  $('list').before(status);
   const preference = window.matchMedia('(prefers-color-scheme: dark)');
   const applyTheme = dark => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -252,12 +225,6 @@ function initializePolishUI() {
     const stored = JSON.parse(localStorage.getItem(SHORTLIST_KEY) || '[]');
     if (Array.isArray(stored)) shortlistedJobs = new Set(stored.map(String));
   } catch { shortlistedJobs = new Set(); }
-}
-function setBoardView(view) {
-  boardView = view;
-  $('view-shortlist').setAttribute('aria-pressed', String(view === 'shortlist'));
-  $('view-applications').setAttribute('aria-pressed', String(view === 'applications'));
-  filter();
 }
 initializePolishUI();
 function renderReasons(container, job) {
@@ -290,7 +257,7 @@ function card(job) {
   find('.score').classList.toggle('high',job.match.score>=80);
   renderReasons(find('.why'), job);
   find('h2').textContent = job.title;
-  const subtitle = () => find('p').textContent = [job.location,job.work_arrangement,job.stage,new Date(job.discovered_at).toLocaleDateString()].filter(Boolean).join(' · ');
+  const subtitle = () => find('p').textContent = [job.location,job.work_arrangement,job.stage,job.discovered_at && new Date(job.discovered_at).toLocaleDateString(undefined, {month:'short',day:'numeric',year:'numeric'})].filter(Boolean).join(' · ');
   subtitle();
   const badges = document.createElement('div');
   badges.className = 'job-badges';
@@ -298,12 +265,19 @@ function card(job) {
     ['Salary', formatSalary(job.match.salary), 'salary'],
     ['Experience', formatExperience(job.match.experience), 'experience']
   ]) {
+    if (value.includes('not ')) continue;
     const badge = document.createElement('span');
     badge.className = 'job-badge ' + kind + (value.includes('not ') ? ' unknown' : '');
     badge.textContent = label + ': ' + value;
     badges.append(badge);
   }
-  find('.why').before(badges);
+  if (job.match.visa === 'Possible sponsorship') {
+    const tag = document.createElement('span');
+    tag.className = 'job-badge';
+    tag.textContent = 'Possible sponsorship';
+    badges.append(tag);
+  }
+  if (badges.childElementCount) find('.card-actions').before(badges);
   const shortlist = document.createElement('button');
   shortlist.type = 'button';
   shortlist.className = 'shortlist-toggle';
@@ -326,7 +300,31 @@ function card(job) {
     if (url.protocol !== 'https:' || url.username || url.password) throw Error();
     link.href = url.href;
   } catch { link.remove(); }
-  const select = find('select'), notes = find('textarea'), button = find('details button');
+  const follow = document.createElement('div');
+  find('pre').before(follow);
+  function renderFollowUp() {
+    follow.replaceChildren();
+    if (!['Applied','Interviewed'].includes(job.stage)) return;
+    const key = 'careerpilot.followup.' + job.id;
+    let last = job.stamp;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved && (!last || Date.parse(saved) > Date.parse(last))) last = saved;
+    } catch {}
+    const reminder = followUpReminder(job, {status:job.stage === 'Interviewed' ? 'interview' : 'applied', followedUpAt:last}, Date.now());
+    if (!reminder?.due && reminder?.urgency !== 'due-soon') return;
+    const done = document.createElement('button');
+    done.type = 'button';
+    done.className = 'secondary';
+    done.textContent = 'Mark followed up';
+    done.onclick = () => {
+      try { localStorage.setItem(key, new Date().toISOString()); renderFollowUp(); }
+      catch { follow.textContent = 'Could not save this reminder.'; }
+    };
+    follow.append(reminder.reason + ' ', done);
+  }
+  renderFollowUp();
+  const select = find('select'), notes = find('textarea'), button = find('details > button');
   options(select);
   select.value = job.stage;
   notes.value = job.notes;
@@ -339,46 +337,38 @@ function card(job) {
       job.attention = attentionReason(job);
       renderReasons(find('.why'), job);
       subtitle();
-      find('details span').textContent = 'Saved';
+      renderFollowUp();
+      find('details [role=status]').textContent = 'Saved';
       filter();
-    } catch { find('span').textContent = 'Could not save. Copy notes before refreshing.'; }
+    } catch { find('details [role=status]').textContent = 'Could not save. Copy notes before refreshing.'; }
     finally {button.disabled = false;}
   };
   return el;
 }
 function filter() {
   const q = $('q').value.trim().toLowerCase(), f = $('filter').value;
+  const location = $('profile').value;
+  const boardView = ['shortlist','applications'].includes(f) ? f : 'all';
+  const stage = boardView === 'all' ? f : '';
+  $('reset').hidden = !(q || f || location);
   let visible = 0;
   for (const job of jobs) {
-    job.el.hidden = Boolean((f && job.stage !== f) ||
+    const inLocation = !location || (location === 'remote' ? job.match.remote :
+      location === 'visa' ? job.match.visa === 'Possible sponsorship' : job.match.profile === location);
+    job.el.hidden = !inLocation || !job.search.includes(q) || Boolean(stage && job.stage !== stage) ||
       (boardView === 'shortlist' && !shortlistedJobs.has(String(job.id))) ||
-      (boardView === 'applications' && !['Applied','Interviewed'].includes(job.stage)) ||
-      !job.search.includes(q) ||
-      job.match.score < Number($('threshold').value) ||
-      ($('region').value && job.match.region !== $('region').value) ||
-      ($('profile').value && job.match.profile !== $('profile').value) ||
-      ($('support').checked && !job.match.support) ||
-      ($('remote').checked && !job.match.remote) ||
-      ($('visa').checked && job.match.visa !== 'Possible sponsorship') ||
-      ($('attention').checked && !job.attention) ||
-      ($('family').value && job.match.family !== $('family').value) ||
-      ($('company').value && job.companies.display_name !== $('company').value) ||
-      ($('salary').value==='meets' && !(job.match.salary && job.match.salary.max>=4000000)) ||
-      ($('salary').value==='unknown' && job.match.salary) ||
-      ($('salary').value==='below' && !(job.match.salary && job.match.salary.max<4000000)) ||
-      (Number($('fresh').value) && Date.now()-new Date(job.discovered_at).getTime() > Number($('fresh').value)*864e5) ||
-      ($('norisk').checked && job.match.flags && job.match.flags.some(f=>/Below|Notice|Contract|Shift|mandatory/i.test(f))));
+      (boardView === 'applications' && !['Applied','Interviewed'].includes(job.stage));
     if (!job.el.hidden) visible++;
   }
   const empty = $('empty');
   empty.hidden = visible > 0;
   if (!visible) {
     const title = empty.querySelector('h2'), description = empty.querySelector('p'), action = empty.querySelector('button');
-    if (boardView === 'shortlist') {
+    if (!q && !location && boardView === 'shortlist') {
       title.textContent = 'Your shortlist is empty';
       description.textContent = 'Bookmark roles you want to revisit and they will be collected here.';
       action.textContent = 'Browse all jobs';
-    } else if (boardView === 'applications') {
+    } else if (!q && !location && boardView === 'applications') {
       title.textContent = 'No applications yet';
       description.textContent = 'When you move a role to Applied or Interviewed, it will appear here.';
       action.textContent = 'Browse all jobs';
@@ -402,7 +392,8 @@ function filter() {
   if(dupes) $('analytics').textContent += ' · Possible duplicates '+dupes;
   const top=[...jobs].filter(j=>!j.el.hidden).sort((a,b)=>b.match.score-a.match.score).slice(0,3);
   $('top').textContent = top.length ? 'Top visible: '+top.map(j=>j.companies.display_name+' — '+j.title+' ('+j.match.score+')').join(' · ') : '';
-  $('count').textContent = visible + ' of ' + jobs.length + ' jobs · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored + ' · New 24h ' + today + ' · Applied/interview ' + applied + ' · Needs attention ' + attention;
+  $('count').textContent = (visible === jobs.length ? visible : visible + ' of ' + jobs.length) + (jobs.length === 1 ? ' job' : ' jobs');
+  $('analytics').textContent += ' · India ' + india + ' · International ' + (jobs.length-india) + ' · 80+ matches ' + strong + ' · Possible sponsorship ' + sponsored + ' · New in 24h ' + today + ' · Active applications ' + applied + ' · Needs attention ' + attention;
 }
 function orderJobs() {
   const sorted = [...jobs];
@@ -412,7 +403,7 @@ function orderJobs() {
   filter();
 }
 $('sort').onchange = orderJobs;
-$('q').oninput = $('profile').onchange = $('region').onchange = $('support').onchange = $('filter').onchange = $('threshold').onchange = $('remote').onchange = $('visa').onchange = $('attention').onchange = $('family').onchange = $('company').onchange = $('salary').onchange = $('fresh').onchange = $('norisk').onchange = filter;
+$('q').oninput = $('profile').onchange = $('filter').onchange = filter;
 function showJobHealth(state, text) {
   $('refresh-health').dataset.state = state;
   $('job-health').textContent = text;
@@ -471,8 +462,6 @@ async function loadJobs() {
       job.el = card(job);
       return job;
     });
-    const companies=[...new Set(jobs.map(j=>j.companies.display_name))].sort();
-    $('company').replaceChildren(new Option('All companies',''),...companies.map(c=>new Option(c,c)));
     restoreFilters();
     orderJobs();
     showJobHealth('ok', jobs.length ? 'Jobs loaded' : 'No jobs yet');
@@ -585,80 +574,29 @@ $('export').onclick = () => {
   a.download = 'careerpilot-jobs.csv'; a.click(); URL.revokeObjectURL(a.href);
 };
 
-const filterIds=['q','filter','profile','family','sort','threshold','region','company','salary','fresh'];
-const checkIds=['support','remote','visa','attention','norisk'];
-function saveFilters(){
-  try{const s={};for(const id of filterIds)s[id]=$(id).value;for(const id of checkIds)s[id]=$(id).checked;
-  localStorage.setItem('careerpilot.filters',JSON.stringify(s));}catch{}
+const filterIds = ['q', 'filter', 'profile', 'sort'];
+function saveFilters() {
+  try {
+    localStorage.setItem('careerpilot.filters.simple.v1', JSON.stringify(Object.fromEntries(filterIds.map(id => [id,$(id).value]))));
+  } catch {}
 }
-function restoreFilters(){
-  try{const s=JSON.parse(localStorage.getItem('careerpilot.filters'));if(!s)return;
-  for(const id of filterIds)if(typeof s[id]==='string')$(id).value=s[id];
-  for(const id of checkIds)if(typeof s[id]==='boolean')$(id).checked=s[id];}catch{}
+function restoreFilters() {
+  try {
+    const stored = JSON.parse(localStorage.getItem('careerpilot.filters.simple.v1'));
+    for (const id of filterIds) {
+      const field = $(id), value = stored?.[id];
+      if (typeof value === 'string' && (id === 'q' || [...field.options].some(o => o.value === value))) field.value = value;
+    }
+  } catch {}
 }
-for(const id of [...filterIds,...checkIds]) $(id).addEventListener('change',saveFilters);
-$('q').addEventListener('input',saveFilters);
-$('reset').onclick=()=>{for(const id of filterIds)$(id).value=id==='sort'?'match':id==='threshold'||id==='fresh'?'0':'';
-  for(const id of checkIds)$(id).checked=false;boardView='all';$('view-shortlist').setAttribute('aria-pressed','false');$('view-applications').setAttribute('aria-pressed','false');saveFilters();orderJobs();};
+for (const id of filterIds) $(id).addEventListener(id === 'q' ? 'input' : 'change', saveFilters);
+$('reset').onclick = () => {
+  $('q').value = $('filter').value = $('profile').value = '';
+  saveFilters();
+  filter();
+  $('q').focus();
+};
 restoreFilters();
-
-// Follow-up reminders + résumé tailoring checklist (manual only; never auto-applies).
-(function initFollowUpAndChecklist() {
-  if (typeof document === 'undefined' || typeof resumeChecklist !== 'function') return;
-  const CHECK_KEY = 'careerpilot.checklist.v1', FOLLOW_KEY = 'careerpilot.followup.v1';
-  const read = key => { try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch { return {}; } };
-  const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
-  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  function cardInfo(card) {
-    const title = (card.querySelector('h3') || {}).textContent || 'Role';
-    const meta = (card.querySelector('p') || {}).textContent || '';
-    const company = meta.split(/[·|•]/)[0].trim() || 'Company';
-    const status = (card.querySelector('select') || {}).value || 'new';
-    return { title: title.trim(), company, status, key: (title.trim() + '|' + company).toLowerCase() };
-  }
-  function enhance() {
-    const list = document.getElementById('list');
-    if (!list) return;
-    const checks = read(CHECK_KEY), follows = read(FOLLOW_KEY);
-    const due = [];
-    list.querySelectorAll('.card, article').forEach(card => {
-      if (card.dataset.cpEnhanced) return;
-      const info = cardInfo(card);
-      const reminder = typeof followUpReminder === 'function' ? followUpReminder(info, { status: info.status, followedUpAt: follows[info.key] }, Date.now()) : null;
-      if (reminder && (reminder.due || reminder.urgency === 'due-soon')) due.push(info.title + ' — ' + reminder.reason);
-      const items = resumeChecklist(info, {});
-      const saved = Array.isArray(checks[info.key]) ? checks[info.key] : [];
-      const progress = checklistProgress(items, saved);
-      const box = document.createElement('div');
-      box.className = 'resume-checklist';
-      box.innerHTML = '<h4>Résumé tailoring checklist <span data-progress>(' + progress.done + '/' + progress.total + ')</span></h4>' +
-        (reminder ? '<p class="follow-up-reminder" role="status">⏰ ' + esc(reminder.reason) + ' <button type="button" data-followed-up>Mark followed up today</button></p>' : '') +
-        items.map(item => '<label style="display:block"><input type="checkbox" data-check="' + esc(item.id) + '"' + (saved.includes(item.id) ? ' checked' : '') + '> ' + esc(item.label) + '</label>').join('');
-      box.addEventListener('change', event => {
-        const id = event.target && event.target.dataset && event.target.dataset.check;
-        if (!id) return;
-        const current = read(CHECK_KEY);
-        const set = new Set(Array.isArray(current[info.key]) ? current[info.key] : []);
-        event.target.checked ? set.add(id) : set.delete(id);
-        current[info.key] = [...set]; write(CHECK_KEY, current);
-        const p = checklistProgress(items, current[info.key]);
-        const label = box.querySelector('[data-progress]'); if (label) label.textContent = '(' + p.done + '/' + p.total + (p.complete ? ' ✓' : '') + ')';
-      });
-      const btn = box.querySelector('[data-followed-up]');
-      if (btn) btn.addEventListener('click', () => { const current = read(FOLLOW_KEY); current[info.key] = new Date().toISOString(); write(FOLLOW_KEY, current); btn.textContent = 'Followed up today ✓'; btn.disabled = true; });
-      card.dataset.cpEnhanced = '1';
-      card.appendChild(box);
-    });
-    let summary = document.getElementById('reminders');
-    if (!summary) { summary = document.createElement('section'); summary.id = 'reminders'; summary.className = 'card'; list.parentNode.insertBefore(summary, list); }
-    summary.innerHTML = '<h2>Follow-up reminders</h2>' + (due.length ? '<ul>' + due.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<p>No follow-ups due. Applied roles remind after 7 days, interviews after 3.</p>');
-  }
-  let queued = false;
-  const schedule = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; enhance(); }, 50); };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedule); else schedule();
-  const target = document.getElementById('list');
-  if (target && typeof MutationObserver === 'function') new MutationObserver(schedule).observe(target, { childList: true });
-})();
 
 /* Mobile sign-in links (2026-12-31). Password stays the primary route;
    email links are same-browser only because their PKCE verifier lives in

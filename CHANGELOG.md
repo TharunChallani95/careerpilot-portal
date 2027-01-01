@@ -40,3 +40,5 @@ Added reversible listing cleanup, employer board checks, cross-site duplicate de
 - Show application status, deadlines and employer check times. Recheck on load and twice daily while visible. Preserve tracked listings.
 
 - Consolidate the job menu into four views. Preserve stages, notes and browser bookmarks.
+
+- Show secondary matches in Newest first and label missing or partial descriptions.

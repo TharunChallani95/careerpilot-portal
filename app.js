@@ -302,7 +302,15 @@ function card(job) {
     } catch { $('shortlist-status').textContent = 'Could not save your shortlist. Check browser storage and try again.'; }
   };
   find('.score').before(shortlist);
-  find('pre').textContent = job.description || 'See the original listing for details.';
+  const details = job.description?.trim();
+  const summary = details?.startsWith('Alert details only');
+  if (!details || summary) {
+    const note = document.createElement('small');
+    note.className = 'partial-details';
+    note.textContent = summary ? 'Alert details only · Check original listing' : 'Description unavailable · Check original listing';
+    find('.card-actions').before(note);
+  }
+  find('pre').textContent = details || 'Open the original listing for the full job description.';
   const link = find('a');
   try {
     const url = new URL(job.url);
@@ -445,8 +453,10 @@ function filter() {
     const bookmarked = shortlistedJobs.has(String(job.id));
     const inView = !f || jobView(job.stage) === f || (f === 'shortlist' && bookmarked);
     job.el.hidden = !inLocation || !job.search.includes(q) || !inView;
-    if (!job.el.hidden && !q && !f && !location && job.stage === 'New' && !job.notes &&
-        !shortlistedJobs.has(String(job.id)) && secondaryReason(job)) {
+    const reason = secondaryReason(job);
+    const hideSecondary = $('sort').value !== 'date' || ['Closed','Expired'].includes(reason);
+    if (hideSecondary && !job.el.hidden && !q && !f && !location && job.stage === 'New' && !job.notes &&
+        !bookmarked && reason) {
       secondary++;
       if (!includeOlder) job.el.hidden = true;
     }

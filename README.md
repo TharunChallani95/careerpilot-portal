@@ -49,3 +49,5 @@ Likely duplicates share a stable URL or employer requisition, or agree on normal
 Signed-in loads and visible tabs at 08:00 and 20:00 IST recheck supported boards. Returning to a tab after a missed interval also checks. Use Insights and export → Check employer boards to retry. Checked shows the local time of a successful board read.
 
 Open requires an explicit positive employer statement. Listed means the URL appears on the board. Unverified includes missing URLs and failed checks. Closed requires explicit closure. Expired uses elapsed ISO deadlines and Closing soon marks the final 72 hours before the cutoff. Date-only values allow the last time zone to finish the day. Confirm the actual local cutoff and application form on the original site. Untracked closed and expired roles move under Show more.
+
+Newest first includes low-ranked and duplicate results. Closed or expired untracked roles stay under Show more. Missing descriptions and alert summaries are labelled on cards. Alert-only information retains the incomplete-description scoring cap.

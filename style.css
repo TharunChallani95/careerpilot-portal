@@ -168,3 +168,6 @@ article .attention-chip{font-weight:650}
 .evidence:empty{display:none}
 #verify-boards{margin:6px 0}
 #include-older{font-size:14px;color:var(--accent);min-height:38px}
+.evidence[data-status] {line-height:1.5; overflow-wrap:anywhere}
+.evidence:is([data-status="Closed"],[data-status="Expired"]) {color:#962d26;background:#fff1ee;padding:.35rem .6rem;border-radius:.4rem}
+.evidence[data-status="Closing soon"] {color:#784500;background:#fff3ce;padding:.35rem .6rem;border-radius:.4rem}

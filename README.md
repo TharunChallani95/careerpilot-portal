@@ -43,3 +43,9 @@ Best match gives a 12-point ordering bonus to relevant international jobs with a
 Insights and export → Check employer boards performs read-only requests to Greenhouse, Lever and Ashby. The browser sends employer board slugs to the provider with no credentials or referrer. It never requests an arbitrary listing URL. Responses are bounded and checked against original URLs. Missing results are not proof of closure. Empty, malformed, blocked or incomplete feeds and unsupported domains remain unverified. Results stay in memory until refresh or sign-out.
 
 Likely duplicates share a stable URL or employer requisition, or agree on normalized employer, title, location and a substantial description across sites. Different requisitions are preserved. Similar titles alone do not trigger suppression.
+
+### Application availability
+
+Signed-in loads and visible tabs at 08:00 and 20:00 IST recheck supported boards. Returning to a tab after a missed interval also checks. Use Insights and export → Check employer boards to retry. Checked shows the local time of a successful board read.
+
+Open requires an explicit positive employer statement. Listed means the URL appears on the board. Unverified includes missing URLs and failed checks. Closed requires explicit closure. Expired uses elapsed ISO deadlines and Closing soon marks the final 72 hours before the cutoff. Date-only values allow the last time zone to finish the day. Confirm the actual local cutoff and application form on the original site. Untracked closed and expired roles move under Show more.

@@ -38,7 +38,7 @@ test('password recovery links show a set-new-password form', () => {
   assert.match(app, /if \(passwordRecovery\) \{ showRecovery\(\); return; \}/);
 });
 
-test('recovery detection survives PKCE code, consumed hash and reload', () => { assert.ok(app.includes("authQuery.has('code') && recoveryPending")); assert.ok(app.includes('localStorage.setItem(recoveryPendingKey')); assert.ok(app.includes('sessionStorage.getItem(recoveryActiveKey)')); assert.ok(app.includes("authHash.get('type') === 'recovery'")); assert.ok(app.includes("verifyOtp({ type: 'recovery', token_hash:")); assert.ok(app.includes("event === 'SIGNED_IN' && passwordRecovery")); assert.ok(app.includes('redirectTo: location.origin + location.pathname')); assert.ok(app.includes('Recovery link expired or invalid')); assert.ok(index.includes('app.js?v=21')); });
+test('recovery detection survives PKCE code, consumed hash and reload', () => { assert.ok(app.includes("authQuery.has('code') && recoveryPending")); assert.ok(app.includes('localStorage.setItem(recoveryPendingKey')); assert.ok(app.includes('sessionStorage.getItem(recoveryActiveKey)')); assert.ok(app.includes("authHash.get('type') === 'recovery'")); assert.ok(app.includes("verifyOtp({ type: 'recovery', token_hash:")); assert.ok(app.includes("event === 'SIGNED_IN' && passwordRecovery")); assert.ok(app.includes('redirectTo: location.origin + location.pathname')); assert.ok(app.includes('Recovery link expired or invalid')); assert.ok(index.includes('app.js?v=22')); });
 
 test('setting a new password updates the user then returns to sign-in', () => {
   assert.match(app, /auth\.updateUser\(\{ password \}\)/);

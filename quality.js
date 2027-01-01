@@ -62,6 +62,8 @@ function identifyCopies(rows) {
 }
 
 function secondaryReason(job) {
+  const label = availabilityLabel(job);
+  if (label === 'Expired' || label === 'Closed') return label;
   if (job.availability === 'missing') return 'Not found on employer board';
   if (job.duplicate) return job.duplicate;
   if (job.match.lowFit) return 'Outside target roles';
@@ -77,7 +79,7 @@ function boardFor(value) {
   if (!match) return null;
   const [,slug,prefix,id] = match;
   if (/^(?:boards|job-boards(?:\.eu)?)\.greenhouse\.io$/.test(u.hostname) && prefix && /^\d+$/.test(id))
-    return {api:'https://boards-api.greenhouse.io/v1/boards/'+slug+'/jobs',field:'absolute_url'};
+    return {api:'https://boards-api.greenhouse.io/v1/boards/'+slug+'/jobs?content=true',field:'absolute_url'};
   if (prefix) return null;
   if (u.hostname === 'jobs.lever.co')
     return {api:'https://api.lever.co/v0/postings/'+slug+'?mode=json',field:'hostedUrl'};
@@ -91,12 +93,13 @@ function listedUrls(board,data) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 10000 ||
       data.next || data.hasMore || data.nextPageToken || data.meta?.next ||
       (data.meta?.total != null && data.meta.total !== rows.length)) return null;
-  const urls = new Set();
+  const urls = new Map();
   for (const row of rows) {
     if (board.field === 'jobUrl' && row?.isListed === false) continue;
     const key = listingKey(row?.[board.field]);
     if (!key) return null;
-    urls.add(key);
+    if (urls.has(key)) return null;
+    urls.set(key,postingFacts(row));
   }
   return urls.size ? urls : null;
 }
@@ -120,4 +123,36 @@ async function checkBoard(board) {
     return listedUrls(board,JSON.parse(text + decoder.decode()));
   } catch { return null; }
   finally { clearTimeout(timeout); }
+}
+
+// Date-only deadlines remain possible through the last civil day (UTC−12).
+function deadline(value) {
+  if (typeof value !== 'string') return null;
+  const iso = /^(\d{4}-\d\d-\d\d)(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d))?$/.exec(value);
+  if (!iso) return null;
+  const day = Date.parse(iso[1]), time = Date.parse(value);
+  if (!Number.isFinite(time) || new Date(day).toISOString().slice(0,10) !== iso[1]) return null;
+  return value.length === 10 ? {end:day+36*3600000,date:value} : {end:time};
+}
+
+function postingFacts(row) {
+  const text = [row.content,row.descriptionPlain,row.additionalPlain].filter(v=>typeof v==='string')
+    .join('\n').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/<[^<>]{1,500}>/g,' ')
+    .replace(/&nbsp;|[ \t]+/gi,' ').trim();
+  const dates = [...text.matchAll(/(?:^|[.\n])\s*(?:application deadline|apply by|applications close|last date to apply)\s*:?\s*(\d{4}-\d\d-\d\d) *(?=\n|$|[.](?:\s|$))/gi)];
+  const until = deadline(row.application_deadline ?? (dates.length===1 ? dates[0][1] : null));
+  const closed = row.acceptingApplications === false ||
+    /(?:^|[.\n])\s*(?:we are no longer accepting applications for this (?:role|position)|applications for this (?:role|position) are closed)\s*(?:[.]|$)/i.test(text);
+  const open = row.acceptingApplications === true ||
+    /(?:^|[.\n])\s*we are (?:currently )?accepting applications for this (?:role|position)\s*(?:[.]|$)/i.test(text);
+  return {until,accepting:open===closed ? null : open};
+}
+
+function availabilityLabel(job,now=Date.now()) {
+  const {until,accepting} = job.posting || {};
+  if (until && now >= until.end) return 'Expired';
+  if (accepting === false) return 'Closed';
+  if (until && until.end-now <= 72*3600000) return 'Closing soon';
+  if (accepting === true) return 'Open';
+  return job.availability === 'listed' ? 'Listed' : 'Unverified';
 }

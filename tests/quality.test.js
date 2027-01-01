@@ -2,9 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read = file => readFileSync(new URL('../'+file,import.meta.url),'utf8');
-const {assessListing,parseSalaryINR,parseExperience,identifyCopies,secondaryReason,boardFor,listedUrls} =
+const {assessListing,parseSalaryINR,parseExperience,identifyCopies,secondaryReason,boardFor,listedUrls,postingFacts,availabilityLabel} =
   new Function(read('match.js')+'\n'+read('quality.js')+
-  '\nreturn {assessListing,parseSalaryINR,parseExperience,identifyCopies,secondaryReason,boardFor,listedUrls}')();
+  '\nreturn {assessListing,parseSalaryINR,parseExperience,identifyCopies,secondaryReason,boardFor,listedUrls,postingFacts,availabilityLabel}')();
 const now=Date.parse('2027-01-01T12:00:00Z');
 const row={title:'Senior SDET',location:'Bengaluru, India',description:'Java Playwright Docker',
   companies:{display_name:'Example Ltd'},url:'https://one.invalid/jobs/123'};
@@ -72,4 +72,25 @@ test('unsupported URLs and incomplete or empty feeds are unverified',()=>{
   assert.equal(listedUrls(board,{jobs:[{}]}),null);
   assert.equal(listedUrls(board,{jobs:[{absolute_url:row.url}],meta:{total:3}}),null);
   assert.ok(listedUrls(board,{jobs:[{absolute_url:row.url}]}).has(row.url));
+});
+const status = (data,time=now)=>availabilityLabel({availability:'listed',posting:postingFacts(data)},time);
+test('explicit employer evidence, conflicts and failed checks',()=>{
+  assert.equal(status({applyUrl:row.url}),'Listed');
+  assert.equal(status({descriptionPlain:'We are currently accepting applications for this position.'}),'Open');
+  assert.equal(status({descriptionPlain:'Applications for this role are closed.'}),'Closed');
+  assert.equal(status({acceptingApplications:true,descriptionPlain:'Applications for this role are closed.'}),'Listed');
+  assert.equal(status({descriptionPlain:'If we are accepting applications for this role.'}),'Listed');
+  for (const availability of ['missing','unknown',undefined]) assert.equal(availabilityLabel({availability}),'Unverified');
+  assert.equal(secondaryReason({posting:{accepting:false}}),'Closed');
+});
+test('absolute cutoffs, date-only safety and ambiguous dates',()=>{
+  const data={application_deadline:'2027-01-04T17:30:00+05:30'};
+  assert.equal(status(data,now-1),'Listed');
+  assert.equal(status(data),'Closing soon');
+  assert.equal(status({...data,acceptingApplications:true},now+72*3600000),'Expired');
+  assert.equal(status({content:'Apply by: 2026-12-31'},now-1),'Closing soon');
+  assert.equal(status({content:'Apply by: 2026-12-31'}),'Expired');
+  for (const application_deadline of ['2026-02-30','2026-01-01T10:30','01/02/26',null])
+    assert.equal(status({application_deadline}),'Listed');
+  assert.equal(status({content:'Apply by 2026-01-01. Apply by 2027-02-01.'}),'Listed');
 });

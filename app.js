@@ -351,10 +351,15 @@ let includeOlder = false;
 $('include-older').onclick = () => { includeOlder = !includeOlder; filter(); };
 
 function displayEvidence(job) {
-  const facts = [];
-  if (job.availability === 'listed') facts.push('Listed on employer board');
-  if (job.availability === 'missing') facts.push('Not found on employer board');
-  if (job.availability === 'unknown') facts.push('Availability unverified');
+  const label = job.label = availabilityLabel(job);
+  const facts = [label];
+  const until = job.posting?.until;
+  if (until) facts.push('Deadline ' + (until.date ? until.date + ' (time unspecified)' : healthDate.format(until.end)));
+  if (job.availability === 'missing') facts.push('Not found on board');
+  if (job.checked) facts.push('Checked ' + healthDate.format(job.checked));
+  if (label === 'Unverified' || label === 'Listed' || (label === 'Closing soon' && !job.posting.accepting))
+    facts.push('Confirm on original listing');
+  job.el.querySelector('.evidence').dataset.status = label;
   if (job.match.stale && job.availability !== 'listed') facts.push('90+ days old');
   if (job.duplicate) facts.push(job.duplicate);
   else if (job.similar) facts.push('Similar listing · compare before applying');
@@ -362,8 +367,13 @@ function displayEvidence(job) {
   job.el.querySelector('.evidence').textContent = facts.join(' · ');
 }
 
-$('verify-boards').onclick = async () => {
+let checking, lastSlot;
+const boardSlot = () => Math.floor((Date.now()-9000000)/43200000); // 02:30 and 14:30 UTC
+async function verifyBoards() {
   const batch = jobs, button = $('verify-boards'), report = $('board-report');
+  if (!batch.length || checking === batch) return;
+  checking = batch;
+  lastSlot = boardSlot();
   const groups = new Map();
   for (const job of batch) {
     const board = boardFor(job.url);
@@ -382,6 +392,8 @@ $('verify-boards').onclick = async () => {
       if (jobs !== batch) return;
       for (const job of rows) {
         job.availability = !urls ? 'unknown' : urls.has(listingKey(job.url)) ? 'listed' : 'missing';
+        job.posting = urls?.get(listingKey(job.url));
+        job.checked = urls ? Date.now() : null;
         displayEvidence(job);
       }
       report.textContent = 'Checked ' + (++checked) + ' of ' + groups.size + ' boards';
@@ -394,10 +406,25 @@ $('verify-boards').onclick = async () => {
     const missing = jobs.filter(j => j.availability === 'missing').length;
     report.textContent = listed + ' listed · ' + missing + ' not found · ' +
       (jobs.length-listed-missing) + ' unverified. Checked ' + new Date().toLocaleTimeString() +
-      '. Missing postings may have moved. Refresh clears these checks.';
-    orderJobs();
-  } finally { button.disabled = false; }
-};
+      '. A listing alone does not confirm acceptance.';
+    if ($('list').contains(document.activeElement)) filter();
+    else orderJobs();
+  } finally {
+    if (checking === batch) { checking = null; button.disabled = false; }
+  }
+}
+$('verify-boards').onclick = verifyBoards;
+function updateAvailability() {
+  if (document.hidden || !jobs.length) return;
+  let changed = false;
+  for (const job of jobs) {
+    if (job.label !== availabilityLabel(job)) { displayEvidence(job); changed = true; }
+  }
+  if (changed) filter();
+  if (lastSlot !== boardSlot()) verifyBoards();
+}
+setInterval(updateAvailability,60000);
+document.addEventListener('visibilitychange',updateAvailability);
 
 function filter() {
   const q = $('q').value.trim().toLowerCase(), f = $('filter').value;
@@ -423,14 +450,14 @@ function filter() {
   toggle.hidden = secondary === 0;
   toggle.textContent = includeOlder ? 'Show recommended' : 'Show ' + secondary + ' more';
   toggle.setAttribute('aria-pressed', String(includeOlder));
-  toggle.title = 'Older, lower-fit, duplicate or missing listings';
+  toggle.title = 'Expired, closed, older, lower-fit, duplicate or missing listings';
   const empty = $('empty');
   empty.hidden = visible > 0;
   if (!visible) {
     const title = empty.querySelector('h2'), description = empty.querySelector('p'), action = empty.querySelector('button');
     if (secondary && !includeOlder) {
       title.textContent = 'No current recommendations';
-      description.textContent = 'Older, lower-fit and duplicate jobs are still available.';
+      description.textContent = 'Use Show more to review hidden listings, including closed or expired roles.';
       action.textContent = 'Show all jobs';
     } else if (!q && !location && boardView === 'shortlist') {
       title.textContent = 'Your shortlist is empty';
@@ -537,6 +564,7 @@ async function loadJobs() {
     });
     restoreFilters();
     orderJobs();
+    verifyBoards();
     showJobHealth('ok', jobs.length ? 'Jobs loaded' : 'No jobs yet');
     $('last-refresh').textContent = 'Last refresh · ' + healthDate.format(new Date());
     const latest = Date.parse(rows[0]?.discovered_at);

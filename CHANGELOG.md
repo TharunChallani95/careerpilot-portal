@@ -36,3 +36,5 @@ Replaced preset rows and the advanced panel with a single search row. Removed th
 ## Job quality
 
 Added reversible listing cleanup, employer board checks, cross-site duplicate detection and sponsorship priority. Updated pay and experience matching. Removed notice-period scoring.
+
+- Show application status, deadlines and employer check times. Recheck on load and twice daily while visible. Preserve tracked listings.

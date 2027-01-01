@@ -32,3 +32,13 @@ assert.ok(checklist.some(i=>i.label.includes('Kubernetes')));
 assert.deepEqual(checklistProgress(checklist,checklist.map(i=>i.id)).complete,true);
 assert.equal(checklistProgress(checklist,[]).done,0);
 console.log('follow-up + checklist tests passed');
+
+const roleCheck = (title,description='Java Selenium') => assessListing({title,description,location:'London'},skills);
+assert.equal(roleCheck('Senior Supplier Quality Engineer').score,0);
+assert.equal(roleCheck('Senior Manual QA Tester').score,0);
+assert.ok(roleCheck('Lead Manual QA and Automation Engineer').score>0);
+assert.equal(roleCheck('Lead SDET','Our company provides visa sponsorship.').visa,'Possible sponsorship');
+const moving=roleCheck('Lead SDET','We offer relocation assistance. Do you require visa sponsorship?');
+assert.ok(moving.support);
+assert.equal(moving.visa,'');
+assert.equal(roleCheck('Lead SDET','Visa sponsorship available. Sponsorship is unavailable.').support,false);

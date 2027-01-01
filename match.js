@@ -51,9 +51,9 @@ function assessListing(job, skills, now = Date.now()) {
   const mixed = /\b(sdet|automation|automated|software|selenium|playwright)\b/i.test(title);
   const manualOnly = !mixed && /\b(manual[ -](qa|tester|testing)|qa[ -]manual|manual[ -]only)\b/i.test(title);
   const unrelated = !mixed && /\b(supplier|manufacturing|food|construction|welding|civil|intake)[ -](qa|quality)\b/i.test(title);
-  const hits = skills.filter(skill => {
+  const skillText = text.split(/(?<=[.;])\s+|,(?=\s*(?:but|however)\b)/i).filter(s=>!/\b(no|not|without|never)\b[^.;]*\b(required|needed|necessary)\b/i.test(s)).join(' '); const hits = skills.filter(skill => {
     const clean = skill.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/ /g,'[ -]+');
-    return new RegExp('(?:^|[^a-z0-9])'+clean+'(?=$|[^a-z0-9])','i').test(text);
+    return new RegExp('(?:^|[^a-z0-9])'+clean+'(?=$|[^a-z0-9])','i').test(skillText);
   });
   const role = (devops||genai) ? 40 : automation ? 38 : qa ? 30 : 0;
   const level = senior && !junior ? 20 : 0;
@@ -84,7 +84,7 @@ function assessListing(job, skills, now = Date.now()) {
   if (visa) reasons.push(visa);
   if (support) reasons.push('Employer wording: “'+offer[0]+'”');
   const india = INDIA_CITIES.test(job.location||'') || INDIA_CITIES.test(job.work_arrangement||'');
-  const profile = india ? 'india' : 'international';
+  const company=(job.companies?.display_name||job.company||'').trim(); const companyKnown=Boolean(company)&&!/^(unknown|confidential|undisclosed|anonymous|not disclosed|company not disclosed|employer not disclosed|unknown company|unknown employer|confidential company|confidential employer|employer|company|n\/?a|-+)$/i.test(company); const locationKnown=Boolean(job.location?.trim())&&!/^(unknown|not disclosed|remote|hybrid|on-?site|n\/?a|-+)$/i.test(job.location.trim()); const remoteGlobal=/\b(worldwide|globally remote|remote worldwide|work from anywhere|anywhere in the world)\b/i.test((job.location||'')+' '+description); const profile=india?'india':locationKnown?'international':'unknown';
   const salary = parseSalaryINR(text);
   const exp = parseExperience(text);
   const flags = [];
@@ -106,7 +106,7 @@ function assessListing(job, skills, now = Date.now()) {
   if (/\b(rotational shift|night shift|weekend support)\b/i.test(text)) flags.push('Shift/weekend');
   const missingTools = ['mlflow','sagemaker','azure ml','vertex ai','deepeval','ragas','azure ai foundry'].filter(t=>text.toLowerCase().includes(t));
   if (missingTools.length) flags.push('Check mandatory tools: '+missingTools.join(', '));
-  if (flags.length) reasons.push('Flags: '+flags.join('; '));
+  if(!companyKnown){score=Math.min(score,59);flags.push('Company not disclosed — score capped');} if(profile==='unknown'){score=Math.min(score,59);flags.push('Location not stated — score capped');} else if(profile==='international'&&!support&&!remoteGlobal){score=Math.min(score,59);flags.push('No visa/relocation support stated — score capped');} if(description.trim().length<20){score=Math.min(score,59);flags.push('Description missing/short — score capped');} if (flags.length) reasons.push('Flags: '+flags.join('; '));
   score = Math.max(0, Math.min(100, score));
   const family=devops&&genai?'devops-genai':devops?'devops':genai?'genai':automation?'automation':qa?'qa':'other';
   if (lowFit) score = 0;

@@ -28,21 +28,21 @@ function listingKey(value) {
 }
 
 function identifyCopies(rows) {
-  const urls = new Map(), requisitions = new Map(), similar = new Map();
+  const urls = new Map(), requisitions = new Map(), similar = new Map(), descriptions = new Map();
   for (const job of rows) {
     job.duplicate = '';
     job.similar = false;
     const url = listingKey(job.url);
-    const company = normalized(job.companies?.display_name).replace(/[.,]/g,'')
+    const company = normalized(job.companies?.display_name || job.company).replace(/[.,]/g,'')
       .replace(/\s+(inc|pvt ltd|private limited|ltd|limited|llc|corp|corporation)$/,'');
     const req = normalized(job.req);
-    const reliable = company && !/^(employer|unknown|confidential|company)$/.test(company);
+    const reliable = company && !/^(employer|unknown|confidential|company|undisclosed|anonymous|not disclosed|unknown company|unknown employer|confidential company|confidential employer|company not disclosed|employer not disclosed)$/.test(company);
     const reqKey = reliable && req.length >= 4 && /\d/.test(req) && JSON.stringify([company,req]);
-    const loc = normalized(job.location).replace(/[,]/g,'').replace(/\bbangalore\b/g,'bengaluru');
+    const loc = normalized(job.location).replace(/[,]/g,'').replace(/\bbangalore\b/g,'bengaluru').replace(/\bgurgaon\b/g,'gurugram').replace(/\bbombay\b/g,'mumbai').replace(/\bmadras\b/g,'chennai').replace(/\bnew delhi\b/g,'delhi').replace(/\b(karnataka|maharashtra|telangana|haryana|tamil nadu|india)\b/g,'').replace(/\s+/g,' ').trim();
     const title = normalized(job.title).replace(/\bsr\.? /g,'senior ').replace(/\bsoftware development engineer in test\b/g,'sdet');
     const shape = reliable && loc && title && JSON.stringify([company,title,loc]);
     const prior = shape && similar.get(shape);
-    if (url && urls.has(url)) job.duplicate = 'Same listing URL';
+    const copyText = normalized(job.description); const descKey = title && loc && copyText.length >= 120 && JSON.stringify([title,loc,copyText]); const descPrior = descKey && descriptions.get(descKey); if (url && urls.has(url)) job.duplicate = 'Same listing URL'; else if (descPrior && !(req && descPrior.req && req !== normalized(descPrior.req)) && url && listingKey(descPrior.url) && new URL(url).hostname !== new URL(descPrior.url).hostname) job.duplicate = 'Matching role, location and description across sites';
     else if (reqKey && requisitions.has(reqKey)) job.duplicate = 'Same employer and requisition';
     else if (prior && !(req && prior.req && req !== normalized(prior.req))) {
       const copy = normalized(job.description);
@@ -56,7 +56,7 @@ function identifyCopies(rows) {
     if (!job.duplicate) {
       if (url) urls.set(url,job);
       if (reqKey) requisitions.set(reqKey,job);
-      if (shape) similar.set(shape,job);
+      if (shape && !similar.has(shape)) similar.set(shape,job); if (descKey && !descriptions.has(descKey)) descriptions.set(descKey,job);
     }
   }
 }

@@ -24,3 +24,7 @@
 ## Portal health
 
 Added job refresh status and fixed an undefined search bar during board startup. Synthetic mobile checks covered load, failure, recovery and sign-out.
+
+## Role matching and mobility
+
+Screen manual-only and unrelated quality titles separately from mixed automation roles. Require an explicit sponsorship offer for the visa filter.

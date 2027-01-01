@@ -2,7 +2,7 @@
 const fs=require('fs'),assert=require('assert');
 const vm=require('vm');const ctx={};vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../match.js','utf8'),ctx);const assessListing=ctx.assessListing; const attentionReason=ctx.attentionReason;
 const skills=['Azure DevOps','Docker','Kubernetes','Selenium','Python'];
-let r=assessListing({title:'Lead DevOps Engineer',location:'Chennai, India',description:'Azure DevOps Docker Kubernetes. Salary ₹35-45 LPA. 8-12 years.'},skills);
+let r=assessListing({title:'Lead DevOps Engineer',company:'Example Ltd',location:'Chennai, India',description:'Azure DevOps Docker Kubernetes. Salary ₹35-45 LPA. 8-12 years.'},skills);
 assert.equal(r.profile,'india'); assert.ok(r.score>=80,r.score); assert.ok(!r.flags.join().includes('Below ₹40L'));
 r=assessListing({title:'AI QE Lead',location:'Bengaluru',description:'GenAI quality, Python. ₹15-30 lakh. 8-13 years.'},skills);
 assert.ok(r.score<=40); assert.ok(r.flags.join().includes('Below ₹40L'));

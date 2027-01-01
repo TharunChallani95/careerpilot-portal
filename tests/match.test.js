@@ -11,7 +11,7 @@ assert.equal(r.profile,'international'); assert.equal(r.visa,'Possible sponsorsh
 r=assessListing({title:'Junior QA Tester',location:'Pune',description:'Manual testing'},skills);
 assert.equal(r.score,0);
 r=assessListing({title:'Lead MLOps Engineer',location:'Hyderabad',description:'MLflow SageMaker mandatory. Immediate joiner.'},skills);
-assert.ok(r.flags.join().includes('mandatory tools')); assert.ok(r.flags.join().includes('Notice-period'));
+assert.ok(r.flags.join().includes('mandatory tools')); assert.ok(!r.flags.join().includes('Notice-period'));
 const now=Date.parse('2026-12-30T12:00:00Z'), day=864e5, ago=n=>new Date(now-n*day).toISOString();
 assert.ok(attentionReason({stage:'Applied',stamp:ago(9),discovered_at:ago(12),match:{score:70}},now).includes('applied'));
 assert.equal(attentionReason({stage:'Applied',stamp:ago(2),discovered_at:ago(12),match:{score:70}},now),'');

@@ -164,3 +164,7 @@ article .attention-chip{font-weight:650}
 }
 
 #q::placeholder{color:var(--muted);opacity:1}
+.evidence{font-size:14px;color:var(--muted);margin:8px 0}
+.evidence:empty{display:none}
+#verify-boards{margin:6px 0}
+#include-older{font-size:14px;color:var(--accent);min-height:38px}

@@ -1,19 +1,45 @@
 'use strict';
 
 const INDIA_CITIES=/\b(chennai|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|gurugram|gurgaon|noida|india)\b/i;
-function parseSalaryINR(text){
-  const t=(text||'').replace(/,/g,'');
-  let m=t.match(/(?:₹|rs\.?|inr)\s*(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)\s*(lpa|lakhs?|l\b|crores?|cr\b)/i)
-      || t.match(/(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)\s*(lpa|lakhs?)/i);
-  if(!m) return null;
-  const mult=/cr/i.test(m[3])?10000000:100000;
-  return {min:Number(m[1])*mult,max:Number(m[2])*mult};
+function parseSalaryINR(text) {
+  const t = text.replace(/(\d),(?=\d)/g,'$1').replace(/\s+/g,' ');
+  const range = /(?:(₹|rs\.?|inr)\s*)?(\d+(?:\.\d+)?)\s*(lpa|lakhs?|l\b|crores?|cr\b)?\s*(?:[-–—]|\bto\b)\s*(?:(₹|rs\.?|inr)\s*)?(\d+(?:\.\d+)?)\s*(lpa|lakhs?|l\b|crores?|cr\b)?/gi;
+  const factor = unit => !unit ? 1 : /^c/i.test(unit) ? 10000000 : 100000;
+  for (const m of t.matchAll(range)) {
+    if (!m[1] && !m[3] && !m[4] && !m[6]) continue;
+    const suffix = t.slice(m.index + m[0].length);
+    if (/^\s*(?:years?|yrs?|months?|per month|\/mo|monthly|%)/i.test(suffix)) continue;
+    if (!m[3] && !m[6] && !/^\s*(?:p\.?a\.?|per annum|annually|\/year|per year|yearly|ctc)\b/i.test(suffix)) continue;
+    const min = Number(m[2])*factor(m[3] || m[6]), max = Number(m[5])*factor(m[6] || m[3]);
+    if (min >= 100000 && max >= min && max <= 100000000) return {min,max};
+  }
+  const one = /(?:^|[^\w.])(?:(?:₹|rs\.?|inr)\s*)?(\d+(?:\.\d+)?)\s*(lpa|lakhs?|crores?|cr\b|l\b)\b/i.exec(t);
+  if (!one || /\d\s*(?:[-–—]|\bto)\s*$/i.test(t.slice(0,one.index+1)) ||
+      /^\s*(?:[-–—]|\bto\b|per month|\/mo|monthly|minimum|or more|\+)/i.test(t.slice(one.index+one[0].length))) return null;
+  if (/^l$/i.test(one[2]) && !/(?:₹|rs\.?|inr)/i.test(one[0])) return null;
+  const amount = Number(one[1])*factor(one[2]);
+  if (amount < 100000 || amount > 100000000) return null;
+  const before = t.slice(0,one.index+1);
+  if (/\b(?:from|minimum|at least|starting at)\s*$/i.test(before)) return null;
+  return {min:amount,max:amount,cap:/\b(?:up to|upto|maximum)\s*$/i.test(before)};
 }
-function parseExperience(text){
-  const m=(text||'').match(/(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(?:years|yrs)/i);
-  return m?{min:Number(m[1]),max:Number(m[2])}:null;
+function parseExperience(text) {
+  const ranges = /\b(\d{1,2})\s*(?:([-–—]|to)\s*(\d{1,2})|(\+))\s*(?:years?|yrs?)\b/gi;
+  let fallback = null;
+  for (const m of text.matchAll(ranges)) {
+    const min = Number(m[1]), max = m[4] ? null : Number(m[3]);
+    if (min > 50 || (max !== null && (max < min || max > 50))) continue;
+    const after = text.slice(m.index+m[0].length,m.index+m[0].length+70);
+    const before = text.slice(Math.max(0,m.index-55),m.index);
+    if (/\b(?:company|founded|operating|business|serving|established|our team)\b[^.;!?]*$/i.test(before) ||
+        /^\s*(?:ago|old|in business|of (?:growth|innovation|history)|of (?:experience )?(?:in |with )?(?:java|python|selenium|playwright|aws|react)\b)/i.test(after)) continue;
+    if (/\b(?:total|overall|professional|relevant|experience|minimum|required)\s*[:=-]?\s*$/i.test(before) ||
+        /^\s*(?:of )?(?:(?:overall|professional|relevant|industry|work|testing|software testing) )?experience\b/i.test(after)) return {min,max};
+    if (!m[4] && !fallback) fallback = {min,max};
+  }
+  return fallback;
 }
-function assessListing(job, skills) {
+function assessListing(job, skills, now = Date.now()) {
   const title = job.title || '', description = (job.description || '').trim();
   const text = title+' '+description;
   const senior = /\b(staff|sr|senior|lead|principal|architect)\b/i.test(title);
@@ -47,11 +73,12 @@ function assessListing(job, skills) {
     : /\b(europe|european union|uk|united kingdom|england|ireland|germany|portugal|cyprus|serbia|netherlands|france|belgium|poland|austria|spain|italy|sweden|finland|denmark|norway|switzerland|czechia|romania|croatia|greece|malta|estonia|lithuania|latvia|bulgaria|hungary|luxembourg|lisbon|limassol|nicosia|belgrade|london|cork|dublin|amsterdam|berlin|munich|paris|warsaw|vienna|madrid|barcelona|prague|stockholm)\b/i.test(job.location) ? 'eu' : '';
   const desc = description.replace(/\s+/g,' ');
   const scoped = region === 'uae' ? desc.replace(/visa sponsorship is not available for US-based locations/i,'') : desc;
-  const offer = new RegExp("\\b(?:we (?:will )?sponsor (?:work )?visas?|(?:provides?|offers?|includes?) (?:full |paid )?(?:visa sponsorship|relocation (?:assistance|support|package))|(?:visa sponsorship|relocation (?:package|assistance|support)) (?:is )?(?:available|offered|provided)|(?:paid|full) relocation (?:coverage|support|and visa support)|relocation bonus and visa/work permit support|eligible for relocation (?:&|and) immigration support|open to support with relocation efforts|visa sponsorship and relocation assistance are available for our UAE locations)\\b",'i').exec(scoped);
+  const statements = scoped.replace(/[^.!?;]*\?/g,' ');
+  const offer = new RegExp("\\b(?:we (?:will )?sponsor (?:work )?visas?|(?:provides?|offers?|includes?) (?:full |paid )?(?:visa sponsorship|relocation (?:assistance|support|package))|(?:visa sponsorship|relocation (?:package|assistance|support)) (?:is )?(?:available|offered|provided)|(?:paid|full) relocation (?:coverage|support|and visa support)|relocation bonus and visa/work permit support|eligible for relocation (?:&|and) immigration support|open to support with relocation efforts|visa sponsorship and relocation assistance are available for our UAE locations)\\b",'i').exec(statements);
   const denial = new RegExp("\\b(?:no|not|without|cannot|unable to|won't|don't)\\b[^.!?;]{0,45}\\b(?:relocation|sponsor\\w*)\\b|\\b(?:sponsorship|relocation(?: assistance| support| package)?) (?:is |will be )?(?:unavailable\\b|not\\b|cannot\\b)",'i').test(scoped);
   const limited = /for our uae/i.test(desc) && region !== 'uae';
   const support = Boolean(offer && !denial && !limited);
-  const visaOffer = /\b(?:we (?:will )?sponsor (?:work )?visas?|(?:provides?|offers?|includes?) (?:full |paid )?visa sponsorship|visa sponsorship (?:is )?(?:available|offered|provided)|visa sponsorship and relocation assistance are available for our UAE locations)\b/i.test(scoped);
+  const visaOffer = /\b(?:we (?:will )?sponsor (?:work )?visas?|(?:provides?|offers?|includes?) (?:full |paid )?visa sponsorship|visa sponsorship (?:is )?(?:available|offered|provided)|visa sponsorship and relocation assistance are available for our UAE locations)\b/i.test(statements);
   const visa = support && visaOffer ? 'Possible sponsorship'
     : denial || limited ? 'Check location and work restrictions' : '';
   if (visa) reasons.push(visa);
@@ -61,12 +88,20 @@ function assessListing(job, skills) {
   const salary = parseSalaryINR(text);
   const exp = parseExperience(text);
   const flags = [];
+  const lowFit = junior || manualOnly || unrelated || !role ||
+    (remote && /\b(?:(?:us|usa|u\.s\.|uk|u\.k\.|eu|canada|australia)[ -]only|excluding india|india excluded)\b/i.test(job.location || ''));
+  const stamp = Date.parse(job.published_at || job.discovered_at);
+  const age = Number.isFinite(stamp) ? Math.max(0,Math.floor((now-stamp)/86400000)) : null;
+  const stale = age !== null && age >= 90;
+  const sponsorship = !india && !lowFit && visa === 'Possible sponsorship' && Boolean(job.location?.trim()) &&
+    !/^(?:remote|worldwide|anywhere|unknown|not specified)$/i.test(job.location.trim());
+  if (sponsorship) reasons.push('International sponsorship priority');
+  if (stale) flags.push('90+ days old');
   if (manualOnly) flags.push('Manual-only');
-  if (exp && exp.max <= 8) flags.push('Below grade ('+exp.min+'-'+exp.max+' yrs vs 11)');
-  if (exp && exp.min > 11) flags.push('Asks '+exp.min+'+ yrs');
+  if (exp && exp.max !== null && exp.max < 11) { flags.push('Below grade ('+exp.min+'-'+exp.max+' yrs vs 11)'); score -= exp.max <= 8 ? 20 : 8; }
+  if (exp && exp.min > 11) { flags.push('Asks '+exp.min+'+ yrs'); score -= 12; }
   if (india && salary && salary.max < 4000000) { flags.push('Below ₹40L floor'); score = Math.min(score, 40); }
   if (india && !salary) flags.push('Salary undisclosed');
-  if (/\b(immediate joiner|join immediately|within 15 days|within 30 days)\b/i.test(text)) flags.push('Notice-period risk (2 months)');
   if (/\b(contract|contractor|c2h|third.party payroll)\b/i.test(text)) flags.push('Contract');
   if (/\b(rotational shift|night shift|weekend support)\b/i.test(text)) flags.push('Shift/weekend');
   const missingTools = ['mlflow','sagemaker','azure ml','vertex ai','deepeval','ragas','azure ai foundry'].filter(t=>text.toLowerCase().includes(t));
@@ -74,7 +109,9 @@ function assessListing(job, skills) {
   if (flags.length) reasons.push('Flags: '+flags.join('; '));
   score = Math.max(0, Math.min(100, score));
   const family=devops&&genai?'devops-genai':devops?'devops':genai?'genai':automation?'automation':qa?'qa':'other';
-  return {score,remote,visa,region: india?'india':region,support,profile,family,flags,salary,experience:exp,reason:reasons.join(' · ')};
+  if (lowFit) score = 0;
+  const priority = score + (sponsorship ? 12 : 0);
+  return {score,priority,lowFit,stale,age,sponsorship,remote,visa,region: india?'india':region,support,profile,family,flags,salary,experience:exp,reason:reasons.join(' · ')};
 }
 // Follow-up attention, derived only from stage, last tracking update,
 // discovery date and score. No new stored fields needed, so this works
@@ -151,9 +188,11 @@ function formatSalary(salary) {
     const divisor = value >= 10000000 ? 10000000 : 100000;
     return '₹' + Number((value / divisor).toFixed(1)) + unit;
   };
+  if (salary.min === salary.max) return (salary.cap ? 'Up to ' : '') + amount(salary.max);
   return amount(salary.min) + '–' + amount(salary.max);
 }
 function formatExperience(experience) {
+  if (experience?.max === null) return experience.min + '+ yrs';
   if (!experience || !Number.isFinite(experience.min) || !Number.isFinite(experience.max)) return 'Experience not listed';
   return experience.min + '–' + experience.max + ' yrs';
 }

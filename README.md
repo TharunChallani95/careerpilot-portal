@@ -33,3 +33,13 @@ Sign in with email and password (Supabase `signInWithPassword`) or with a magic 
 ## Job refresh status
 
 The signed-in board shows the last successful refresh and latest discovery time among loaded jobs in local time. Failed refreshes retain the previous timestamps. This is separate from discovery run history.
+
+## Listing review
+
+The default board sets aside low-fit jobs, likely duplicates and unverified listings aged 90 days or more. Show more restores them. Search, explicit filters, saved stages, private notes and stars preserve access. No listing is deleted. Age uses published_at when present and discovered_at otherwise.
+
+Best match gives a 12-point ordering bonus to relevant international jobs with a positive sponsorship statement. The visible score stays on a 100-point scale. Salary checks use annual INR only and apply the existing ₹40L ceiling rule in India. Experience ranges are compared with 11 years. Notice periods have no penalty. Unknown pay and ambiguous experience are left for review.
+
+Insights and export → Check employer boards performs read-only requests to Greenhouse, Lever and Ashby. The browser sends employer board slugs to the provider with no credentials or referrer. It never requests an arbitrary listing URL. Responses are bounded and checked against original URLs. Missing results are not proof of closure. Empty, malformed, blocked or incomplete feeds and unsupported domains remain unverified. Results stay in memory until refresh or sign-out.
+
+Likely duplicates share a stable URL or employer requisition, or agree on normalized employer, title, location and a substantial description across sites. Different requisitions are preserved. Similar titles alone do not trigger suppression.
